@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from evaluation.leaderboard import ROOT, render, require, validate_metrics
+from evaluation.leaderboard import ROOT, display_name, render, require, validate_metrics
 from evaluation.submit_dev import manifest_path
 
 
@@ -18,6 +18,7 @@ def build(folder):
         validate_metrics(row)
     aliases = json.loads((ROOT / 'configs/dev_archive.json').read_text())['aliases']
     for row in records:
+        row['display_name'] = display_name(row)
         if row['author'] == 'mianmian1660':
             names = [k for k, v in aliases.items() if v == row['experiment']]
             if names:
