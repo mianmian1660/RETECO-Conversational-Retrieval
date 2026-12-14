@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Independent BM25 candidate & feature builder for src/mlp/.
+"""Independent BM25 candidate & v2 feature builder for src/mlp/.
 
 Builds per-domain .npz feature caches and BM25 baseline TREC runs (b0, b1,
 b1_last1) directly from raw RETECO Track 2a data, without Word2Vec, GPU locks,
 or the legacy 15-method freeze gate.
 
-Supports two BM25 backends:
-- official: vendor/starter_kit/official_baseline.py (Pyserini + gensim, exact
-  RETECO baseline, requires JDK 21 + pyserini + gensim).
-- starter:  vendor/starter_kit/bm25.py (pure Python Okapi BM25, zero Java deps,
-  for quick local dry runs / synthetic tests).
+v2 features (44 dims total, cleanly grouped for ablations):
+- 0..27:  v1 structured features (concat / current / history / cross / context)
+- 28..32: #4 Sliding-window Lexical MaxP (150-token window, 75-token stride)
+- 33..38: #5 Bigram coverage & Term / Cross-branch Proximity
+- 39..43: #7 Lightweight Dense Semantic Similarity (optional, e.g. bge-small-en-v1.5)
 
 Usage (from repo root):
-    python src/mlp/prepare.py --root runs/mlp-exp --splits train dev
+    python src/mlp/prepare.py --root runs/mlp-v2 --lexical-cache runs/mlp-exp/lexical_cache \
+        --splits train --backend official --semantic-model BAAI/bge-small-en-v1.5
 """
 
 import sys
@@ -21,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import json
 import math
 import os
@@ -46,7 +47,7 @@ USER_LINE_RE = re.compile(r'^(?:User|Question|Q\d*)\s*:\s*(.*)$', re.I)
 ASSISTANT_LINE_RE = re.compile(r'^(?:Assistant|Answer|A\d*|System)\s*:', re.I)
 
 FEATURE_NAMES = [
-    # --- Concat group (indices 0..8): pure full_query + doc stats only ---
+    # --- v1 Concat group (indices 0..8): pure full_query + doc stats only ---
     'full_bm25_raw',
     'full_bm25_ratio',
     'full_cover',
@@ -56,21 +57,21 @@ FEATURE_NAMES = [
     'inverse_rank',
     'log_rank',
     'log_doc_length',
-    # --- Current query group (indices 9..14) ---
+    # --- v1 Current query group (indices 9..14) ---
     'current_bm25_raw',
     'current_bm25_ratio',
     'current_cover',
     'current_idf_cover',
     'current_precision',
     'current_identifier_cover',
-    # --- History group (indices 15..20) ---
+    # --- v1 History group (indices 15..20) ---
     'history_bm25_raw',
     'history_bm25_ratio',
     'history_cover',
     'history_idf_cover',
     'last_turn_bm25_raw',
     'last_turn_cover',
-    # --- Cross & turn-level context group (indices 21..27) ---
+    # --- v1 Cross & turn-level context group (indices 21..27) ---
     'cover_product',
     'bm25_q_minus_h',
     'history_only_signal',
@@ -78,28 +79,81 @@ FEATURE_NAMES = [
     'query_len_log',
     'has_pronoun',
     'qh_overlap',
+    # --- #4 Sliding-Window Lexical MaxP (indices 28..32) ---
+    'full_maxp_idf_cover',
+    'full_maxp_density',
+    'current_maxp_idf_cover',
+    'history_maxp_idf_cover',
+    'joint_maxp_cover',
+    # --- #5 Bigram & Term / Cross Proximity (indices 33..38) ---
+    'full_bigram_cover',
+    'current_bigram_cover',
+    'history_bigram_cover',
+    'full_min_span_prox',
+    'current_min_span_prox',
+    'qh_cross_prox',
+    # --- #7 Lightweight Semantic Similarity (indices 39..43) ---
+    'full_sem_sim',
+    'current_sem_sim',
+    'history_sem_sim',
+    'last_turn_sem_sim',
+    'sem_q_minus_h',
 ]
 
 FEATURE_GROUPS = {
-    'concat': [
+    'v1_concat': [
         'full_bm25_raw', 'full_bm25_ratio', 'full_cover', 'full_idf_cover',
         'full_precision', 'full_identifier_cover', 'inverse_rank', 'log_rank',
         'log_doc_length',
     ],
+    'concat': [
+        'full_bm25_raw', 'full_bm25_ratio', 'full_cover', 'full_idf_cover',
+        'full_precision', 'full_identifier_cover', 'inverse_rank', 'log_rank',
+        'log_doc_length',
+        'full_maxp_idf_cover', 'full_maxp_density',
+        'full_bigram_cover', 'full_min_span_prox',
+    ],
+    'concat_sem': [
+        'full_bm25_raw', 'full_bm25_ratio', 'full_cover', 'full_idf_cover',
+        'full_precision', 'full_identifier_cover', 'inverse_rank', 'log_rank',
+        'log_doc_length',
+        'full_maxp_idf_cover', 'full_maxp_density',
+        'full_bigram_cover', 'full_min_span_prox',
+        'full_sem_sim',
+    ],
     'current': [
         'current_bm25_raw', 'current_bm25_ratio', 'current_cover',
         'current_idf_cover', 'current_precision', 'current_identifier_cover',
+        'current_maxp_idf_cover', 'current_bigram_cover', 'current_min_span_prox',
+        'current_sem_sim',
     ],
     'history': [
         'history_bm25_raw', 'history_bm25_ratio', 'history_cover',
         'history_idf_cover', 'last_turn_bm25_raw', 'last_turn_cover',
+        'history_maxp_idf_cover', 'history_bigram_cover',
+        'history_sem_sim', 'last_turn_sem_sim',
     ],
     'last_turn_only': [
-        'last_turn_bm25_raw', 'last_turn_cover',
+        'last_turn_bm25_raw', 'last_turn_cover', 'last_turn_sem_sim',
+    ],
+    'maxp': [
+        'full_maxp_idf_cover', 'full_maxp_density', 'current_maxp_idf_cover',
+        'history_maxp_idf_cover', 'joint_maxp_cover',
+    ],
+    'proximity': [
+        'full_bigram_cover', 'current_bigram_cover', 'history_bigram_cover',
+        'full_min_span_prox', 'current_min_span_prox', 'qh_cross_prox',
+    ],
+    'semantic': [
+        'full_sem_sim', 'current_sem_sim', 'history_sem_sim',
+        'last_turn_sem_sim', 'sem_q_minus_h',
     ],
     'cross': [
         'full_bm25_raw', 'full_bm25_ratio', 'inverse_rank', 'log_rank',
         'log_doc_length', 'cover_product', 'bm25_q_minus_h', 'history_only_signal',
+        'full_maxp_idf_cover', 'full_maxp_density', 'joint_maxp_cover',
+        'full_bigram_cover', 'full_min_span_prox', 'qh_cross_prox',
+        'full_sem_sim', 'sem_q_minus_h',
     ],
     'context': [
         'depth_norm', 'query_len_log', 'has_pronoun', 'qh_overlap',
@@ -111,6 +165,8 @@ TURN_LEVEL_FEATURES = frozenset({'depth_norm', 'query_len_log', 'has_pronoun', '
 SCORE_GAP_FEATURES = frozenset({
     'full_bm25_raw', 'current_bm25_raw', 'history_bm25_raw', 'last_turn_bm25_raw',
     'full_idf_cover', 'current_idf_cover', 'history_idf_cover',
+    'full_maxp_idf_cover', 'current_maxp_idf_cover', 'history_maxp_idf_cover',
+    'full_sem_sim', 'current_sem_sim', 'history_sem_sim', 'last_turn_sem_sim',
 })
 
 
@@ -162,6 +218,120 @@ def query_with_last_turn(row: dict) -> str:
     return row['query'] + (f'\n\nConversation History:\n{last}' if last else '')
 
 
+def content_bigrams(tokens: list) -> set:
+    """Consecutive token bigrams excluding pure stopword-stopword pairs."""
+    return {
+        (tokens[i], tokens[i + 1])
+        for i in range(len(tokens) - 1)
+        if not (tokens[i] in C.STOP and tokens[i + 1] in C.STOP)
+    }
+
+
+def min_distinct_term_proximity(matched_terms: set, pos_map: dict, idf: dict, max_terms: int = 8) -> float:
+    """Proximity in (0, 1] based on minimum word distance between any 2 distinct matched terms."""
+    if len(matched_terms) < 2:
+        return 0.0
+    if len(matched_terms) > max_terms:
+        terms = sorted(matched_terms, key=lambda w: -idf.get(w, 0.0))[:max_terms]
+    else:
+        terms = list(matched_terms)
+    events = []
+    for tid, w in enumerate(terms):
+        for p in pos_map.get(w, ()):
+            events.append((p, tid))
+    if len(events) < 2:
+        return 0.0
+    events.sort()
+    min_dist = None
+    prev_p, prev_t = events[0]
+    for p, t in events[1:]:
+        if t != prev_t:
+            d = p - prev_p
+            if min_dist is None or d < min_dist:
+                min_dist = d
+                if min_dist <= 1:
+                    break
+        prev_p, prev_t = p, t
+    if min_dist is None:
+        return 0.0
+    return 1.0 / math.log2(2.0 + min_dist)
+
+
+def cross_term_proximity(q_matched: set, h_matched: set, pos_map: dict, idf: dict, max_terms: int = 8) -> float:
+    """Minimum word distance in doc between a current-query term and a history term."""
+    if not q_matched or not h_matched:
+        return 0.0
+    h_side = (h_matched - q_matched) or h_matched
+    q_list = sorted(q_matched, key=lambda w: -idf.get(w, 0.0))[:max_terms]
+    h_list = sorted(h_side, key=lambda w: -idf.get(w, 0.0))[:max_terms]
+    events = []
+    for w in q_list:
+        for p in pos_map.get(w, ()):
+            events.append((p, 0))
+    for w in h_list:
+        for p in pos_map.get(w, ()):
+            events.append((p, 1))
+    if len(events) < 2:
+        return 0.0
+    events.sort()
+    min_dist = None
+    prev_p, prev_s = events[0]
+    for p, s in events[1:]:
+        if s != prev_s:
+            d = p - prev_p
+            if min_dist is None or d < min_dist:
+                min_dist = d
+                if min_dist <= 1:
+                    break
+        prev_p, prev_s = p, s
+    if min_dist is None:
+        return 0.0
+    return 1.0 / math.log2(2.0 + min_dist)
+
+
+class DocPassageCache:
+    """Lazy per-document cache of passage windows, bigrams, and inverted positions."""
+
+    def __init__(self, doc_tokens: list, window_size: int = 150, stride: int = 75):
+        self.doc_tokens = doc_tokens
+        self.window_size = window_size
+        self.stride = stride
+        self._cache = {}
+
+    def get(self, idx: int) -> dict:
+        entry = self._cache.get(idx)
+        if entry is not None:
+            return entry
+        tokens = self.doc_tokens[idx]
+        doc_set = set(tokens)
+        n = len(tokens)
+        if n <= self.window_size:
+            windows = [(doc_set, max(n, 1))]
+        else:
+            windows = []
+            pos = 0
+            while pos < n:
+                chunk = tokens[pos:pos + self.window_size]
+                windows.append((set(chunk), len(chunk)))
+                if pos + self.window_size >= n:
+                    break
+                pos += self.stride
+        bigrams = content_bigrams(tokens)
+        pos_map = defaultdict(list)
+        for i, tok in enumerate(tokens):
+            if tok not in C.STOP:
+                pos_map[tok].append(i)
+        entry = {
+            'len': n,
+            'set': doc_set,
+            'windows': windows,
+            'bigrams': bigrams,
+            'pos': dict(pos_map),
+        }
+        self._cache[idx] = entry
+        return entry
+
+
 def configure_java_flexible():
     """Find JDK without requiring ~/.local/jdks/java-home.txt if JAVA_HOME or PATH has java."""
     java_home = os.environ.get('JAVA_HOME')
@@ -197,16 +367,15 @@ class OfficialBM25Wrapper:
 
         self.analyzer = analysis.Analyzer(analysis.get_lucene_analyzer())
         cache = cache_dir / domain / 'lexical_official.joblib'
+        payload = None
         if cache.exists():
-            payload = joblib.load(cache)
-            if payload.get('corpus_sha') == corpus_sha:
-                self.ids, self.dictionary, self.model, self.index = payload['objects']
-            else:
-                payload = None
-        else:
-            payload = None
+            loaded = joblib.load(cache)
+            if loaded.get('corpus_sha') == corpus_sha:
+                payload = loaded
 
-        if payload is None:
+        if payload is not None:
+            self.ids, self.dictionary, self.model, self.index = payload['objects']
+        else:
             official = OfficialBM25(texts, ids)
             self.ids, self.dictionary = ids, official.dictionary
             self.model, self.index = official.model, official.index
@@ -303,18 +472,25 @@ def extract_identifiers(text: str) -> set:
     return {t.lower() for t in found} - C.STOP
 
 
-def compute_features_for_row(row, candidates, doc_tokens, idf, lexical, score_cache):
-    """Compute the 28-dim structured feature matrix (depth=len(candidates), D=28) and raw BM25 vector."""
+def compute_lexical_features_for_row(row, candidates, doc_cache: DocPassageCache, idf, lexical, score_cache):
+    """Compute the 39 lexical features (v1 28 + #4 MaxP 5 + #5 Bigram/Prox 6) and raw BM25 vector."""
     q_text = row['query']
     h_text = row['history']
     last_text = extract_last_turn(h_text)
     full_text = C.full_query(row)
 
     q_all_tokens = C.tokenize(q_text)
+    h_all_tokens = C.tokenize(h_text)
+    full_all_tokens = q_all_tokens + h_all_tokens
+
     q_terms = set(q_all_tokens) - C.STOP
-    h_terms = set(C.tokenize(h_text)) - C.STOP
+    h_terms = set(h_all_tokens) - C.STOP
     last_terms = set(C.tokenize(last_text)) - C.STOP
     full_terms = q_terms | h_terms
+
+    q_bigrams = content_bigrams(q_all_tokens)
+    h_bigrams = content_bigrams(h_all_tokens)
+    full_bigrams = q_bigrams | h_bigrams
 
     q_idents = extract_identifiers(q_text)
     full_idents = extract_identifiers(full_text)
@@ -328,14 +504,17 @@ def compute_features_for_row(row, candidates, doc_tokens, idf, lexical, score_ca
     h_max = max(float(hs.max()), 1e-6)
     f_max = max(float(fs.max()), 1e-6)
 
-    def cover(words, doc_set):
-        return len(words & doc_set) / max(len(words), 1)
+    q_idf_denom = sum(idf.get(w, 0.0) for w in q_terms)
+    h_idf_denom = sum(idf.get(w, 0.0) for w in h_terms)
+    f_idf_denom = sum(idf.get(w, 0.0) for w in full_terms)
 
-    def idf_cover(words, doc_set):
-        denom = sum(idf.get(w, 0.0) for w in words)
+    def cover(words, target_set):
+        return len(words & target_set) / max(len(words), 1)
+
+    def idf_cover(words, denom, target_set):
         if denom <= 1e-12:
             return 0.0
-        return sum(idf.get(w, 0.0) for w in (words & doc_set)) / denom
+        return sum(idf.get(w, 0.0) for w in (words & target_set)) / denom
 
     depth_norm = min(row['depth'], 8) / 8.0
     query_len_log = math.log1p(len(q_terms))
@@ -346,8 +525,8 @@ def compute_features_for_row(row, candidates, doc_tokens, idf, lexical, score_ca
     raw_bm25 = []
     for rank, (doc_id, _) in enumerate(candidates, 1):
         idx = lexical.lookup[doc_id]
-        tokens = doc_tokens[idx]
-        doc_set = set(tokens)
+        entry = doc_cache.get(idx)
+        doc_set = entry['set']
         doc_unique = max(len(doc_set), 1)
 
         f_raw = float(fs[idx])
@@ -360,37 +539,80 @@ def compute_features_for_row(row, candidates, doc_tokens, idf, lexical, score_ca
         q_ratio = q_raw / q_max
         h_ratio = h_raw / h_max
 
-        fc = cover(full_terms, doc_set)
-        qc = cover(q_terms, doc_set)
-        hc = cover(h_terms, doc_set)
+        q_matched = q_terms & doc_set
+        h_matched = h_terms & doc_set
+        f_matched = full_terms & doc_set
+
+        fc = len(f_matched) / max(len(full_terms), 1)
+        qc = len(q_matched) / max(len(q_terms), 1)
+        hc = len(h_matched) / max(len(h_terms), 1)
         lc = cover(last_terms, doc_set)
 
+        # --- #4 Sliding-window Lexical MaxP ---
+        max_f_idf, max_f_dens = 0.0, 0.0
+        max_q_idf, max_h_idf, max_joint = 0.0, 0.0, 0.0
+        for w_set, w_len in entry['windows']:
+            f_hit = f_matched & w_set
+            if f_hit:
+                if f_idf_denom > 1e-12:
+                    v = sum(idf.get(w, 0.0) for w in f_hit) / f_idf_denom
+                    if v > max_f_idf:
+                        max_f_idf = v
+                d_val = len(f_hit) / w_len
+                if d_val > max_f_dens:
+                    max_f_dens = d_val
+            q_hit = q_matched & w_set
+            h_hit = h_matched & w_set
+            if q_hit and q_idf_denom > 1e-12:
+                vq = sum(idf.get(w, 0.0) for w in q_hit) / q_idf_denom
+                if vq > max_q_idf:
+                    max_q_idf = vq
+            if h_hit and h_idf_denom > 1e-12:
+                vh = sum(idf.get(w, 0.0) for w in h_hit) / h_idf_denom
+                if vh > max_h_idf:
+                    max_h_idf = vh
+            if q_hit and h_hit:
+                vj = (len(q_hit) / max(len(q_terms), 1)) * (len(h_hit) / max(len(h_terms), 1))
+                if vj > max_joint:
+                    max_joint = vj
+
+        # --- #5 Bigram & Proximity ---
+        doc_bg = entry['bigrams']
+        f_bg = len(full_bigrams & doc_bg) / max(len(full_bigrams), 1) if full_bigrams else 0.0
+        q_bg = len(q_bigrams & doc_bg) / max(len(q_bigrams), 1) if q_bigrams else 0.0
+        h_bg = len(h_bigrams & doc_bg) / max(len(h_bigrams), 1) if h_bigrams else 0.0
+
+        pos_map = entry['pos']
+        f_prox = min_distinct_term_proximity(f_matched, pos_map, idf)
+        q_prox = min_distinct_term_proximity(q_matched, pos_map, idf)
+        qh_prox = cross_term_proximity(q_matched, h_matched, pos_map, idf)
+
         rows_out.append([
-            # Concat group (0..8)
+            # v1 Concat (0..8)
             f_raw,
             f_ratio,
             fc,
-            idf_cover(full_terms, doc_set),
-            len(full_terms & doc_set) / doc_unique,
+            idf_cover(f_matched, f_idf_denom, doc_set),
+            len(f_matched) / doc_unique,
             cover(full_idents, doc_set),
             1.0 / rank,
             math.log1p(rank),
-            math.log1p(len(tokens)),
-            # Current group (9..14)
+            math.log1p(entry['len']),
+            # v1 Current (9..14)
             q_raw,
             q_ratio,
             qc,
-            idf_cover(q_terms, doc_set),
-            len(q_terms & doc_set) / doc_unique,
+            idf_cover(q_matched, q_idf_denom, doc_set),
+            len(q_matched) / doc_unique,
             cover(q_idents, doc_set),
-            # History group (15..20)
+            # v1 History (15..20)
             h_raw,
             h_ratio,
             hc,
-            idf_cover(h_terms, doc_set),
+            idf_cover(h_matched, h_idf_denom, doc_set),
             l_raw,
             lc,
-            # Cross & Context group (21..27)
+            # v1 Cross & Context (21..27)
             qc * hc,
             q_ratio - h_ratio,
             (1.0 - qc) * hc,
@@ -398,6 +620,19 @@ def compute_features_for_row(row, candidates, doc_tokens, idf, lexical, score_ca
             query_len_log,
             has_pronoun,
             qh_overlap,
+            # #4 Lexical MaxP (28..32)
+            max_f_idf,
+            max_f_dens,
+            max_q_idf,
+            max_h_idf,
+            max_joint,
+            # #5 Bigram & Proximity (33..38)
+            f_bg,
+            q_bg,
+            h_bg,
+            f_prox,
+            q_prox,
+            qh_prox,
         ])
 
     return np.asarray(rows_out, dtype=np.float32), np.asarray(raw_bm25, dtype=np.float32)
@@ -411,13 +646,14 @@ def prepare_domain(
     backend: str = 'official',
     depth: int = 100,
     force: bool = False,
+    lexical_cache: Path = None,
+    semantic_encoder=None,
 ):
     started = time.perf_counter()
     mlp_dir = root / 'mlp_data'
     domain_out = mlp_dir / domain
     domain_out.mkdir(parents=True, exist_ok=True)
 
-    # Check if all requested splits are already built
     if not force and all((domain_out / f'{sp}.npz').exists() for sp in splits):
         print(f'[cached] {domain} ({",".join(splits)})', flush=True)
         return
@@ -427,8 +663,9 @@ def prepare_domain(
     corpus_sha = C.sha(data_dir / domain / 'documents.jsonl')
     actual_depth = min(depth, len(ids))
 
+    cache_dir = lexical_cache or (root / 'lexical_cache')
     if backend == 'official':
-        lexical = OfficialBM25Wrapper(root / 'lexical_cache', domain, ids, texts, corpus_sha)
+        lexical = OfficialBM25Wrapper(cache_dir, domain, ids, texts, corpus_sha)
     elif backend == 'starter':
         lexical = StarterBM25Wrapper(ids, texts)
     else:
@@ -438,6 +675,7 @@ def prepare_domain(
     df = Counter(t for ts in doc_tokens for t in set(ts))
     n_docs = len(ids)
     idf = {t: math.log((n_docs + 1) / (n + 1)) + 1.0 for t, n in df.items()}
+    doc_cache = DocPassageCache(doc_tokens, window_size=150, stride=75)
 
     C.dump(domain_out / 'document_ids.json', ids)
 
@@ -454,7 +692,7 @@ def prepare_domain(
             rows = [r for r in rows if r['topic'] in truth]
 
         b0_run, b1_run, b1_last1_run = {}, {}, {}
-        feature_list, bm25_raw_list, cand_idx_list = [], [], []
+        lex_feat_list, bm25_raw_list, cand_idx_list = [], [], []
         query_timings = []
 
         for row in rows:
@@ -480,17 +718,17 @@ def prepare_domain(
             b1_last1_run[row['topic']] = b1_last1_ranked
 
             t2 = time.perf_counter()
-            feats, raw_b = compute_features_for_row(
+            feats, raw_b = compute_lexical_features_for_row(
                 row,
                 b1_ranked,
-                doc_tokens,
+                doc_cache,
                 idf,
                 lexical,
                 {'q': qs, 'h': hs, 'full': fs, 'last': ls},
             )
             t_feat = time.perf_counter() - t2
 
-            feature_list.append(feats)
+            lex_feat_list.append(feats)
             bm25_raw_list.append(raw_b)
             cand_idx_list.append([lexical.lookup[d] for d, _ in b1_ranked])
             query_timings.append({
@@ -498,18 +736,37 @@ def prepare_domain(
                 'topic': row['topic'],
                 'b0_seconds': t_b0,
                 'b1_seconds': t_b1,
-                'feature_seconds': t_feat,
-                'total_prepare_seconds': t_b1 + t_feat,
+                'lexical_feature_seconds': t_feat,
             })
 
-        # Write TREC runs compatible with src/evaluation/audit.py (requires 100 docs when corpus>=100)
+        lex_features = np.stack(lex_feat_list, axis=0).astype(np.float32)  # (N, K, 39)
+
+        # --- #7 Lightweight Semantic Features (N, K, 5) ---
+        sem_started = time.perf_counter()
+        if semantic_encoder is not None:
+            from mlp.semantic import compute_semantic_features_for_split
+            sem_features = compute_semantic_features_for_split(
+                encoder=semantic_encoder,
+                rows=rows,
+                candidates_by_row=cand_idx_list,
+                corpus_texts=texts,
+                last_turn_fn=extract_last_turn,
+                full_query_fn=C.full_query,
+            )
+        else:
+            sem_features = np.zeros((len(rows), actual_depth, 5), dtype=np.float32)
+        sem_seconds = time.perf_counter() - sem_started
+
+        all_features = np.concatenate([lex_features, sem_features], axis=-1).astype(np.float32)
+        assert all_features.shape[-1] == len(FEATURE_NAMES)
+
         if actual_depth == 100:
             C.write_run(C.run_path(root, domain, split, 'b0'), b0_run)
             C.write_run(C.run_path(root, domain, split, 'b1'), b1_run)
             C.write_run(C.run_path(root, domain, split, 'b1_last1'), b1_last1_run)
 
         payload = {
-            'features': np.stack(feature_list, axis=0).astype(np.float32),
+            'features': all_features,
             'bm25_raw': np.stack(bm25_raw_list, axis=0).astype(np.float32),
             'candidates': np.asarray(cand_idx_list, dtype=np.int32),
             'depths': np.asarray([r['depth'] for r in rows], dtype=np.int32),
@@ -527,7 +784,6 @@ def prepare_domain(
             )
             payload['labels'] = labels
 
-            # Also write valid-split BM25 runs so audit.py --split valid works directly
             if actual_depth == 100:
                 valid_topics = {r['topic'] for r in rows if r['topic'] in held}
                 C.write_run(C.run_path(root, domain, 'valid', 'b0'), {q: b0_run[q] for q in valid_topics})
@@ -544,23 +800,30 @@ def prepare_domain(
         )
         C.dump(
             domain_out / f'{split}.timing.json',
-            {'backend': backend, 'seconds': time.perf_counter() - split_started, 'queries': query_timings},
+            {
+                'backend': backend,
+                'semantic_model': semantic_encoder.model_name if semantic_encoder else None,
+                'semantic_seconds': sem_seconds,
+                'seconds': time.perf_counter() - split_started,
+                'queries': query_timings,
+            },
         )
         print(
-            f'[built] {domain}/{split}: {len(rows)} queries, features={payload["features"].shape}, '
-            f'backend={backend}, {time.perf_counter() - split_started:.1f}s',
+            f'[built] {domain}/{split}: {len(rows)} queries, features={all_features.shape}, '
+            f'sem={sem_seconds:.1f}s, total={time.perf_counter() - split_started:.1f}s',
             flush=True,
         )
 
     print(f'[done] {domain} total {time.perf_counter() - started:.1f}s', flush=True)
 
 
-def write_schema(root: Path, backend: str, data_dir: Path, domains: list):
+def write_schema(root: Path, backend: str, data_dir: Path, domains: list, semantic_model: str = None):
     C.dump(
         root / 'mlp_data/schema.json',
         {
-            'schema': 'mlp-features-v1',
+            'schema': 'mlp-features-v2',
             'backend': backend,
+            'semantic_model': semantic_model,
             'data_dir': str(data_dir),
             'domains': domains,
             'feature_names': FEATURE_NAMES,
@@ -574,10 +837,14 @@ def write_schema(root: Path, backend: str, data_dir: Path, domains: list):
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--data-dir', type=Path, default=C.DATA, help='Path to track2_recor directory')
-    p.add_argument('--root', type=Path, default=C.REPO / 'runs/mlp-exp', help='Output experiment root')
+    p.add_argument('--root', type=Path, default=C.REPO / 'runs/mlp-v2', help='Output experiment root')
+    p.add_argument('--lexical-cache', type=Path, help='Optional shared lexical_cache dir to reuse BM25 indexes')
     p.add_argument('--domains', nargs='+', default=C.config()['domains'])
     p.add_argument('--splits', nargs='+', choices=['train', 'dev'], default=['train'])
     p.add_argument('--backend', choices=['official', 'starter'], default='official')
+    p.add_argument('--semantic-model', default=None, help='Optional lightweight HF bi-encoder (e.g. BAAI/bge-small-en-v1.5)')
+    p.add_argument('--semantic-device', default='auto')
+    p.add_argument('--semantic-batch-size', type=int, default=128)
     p.add_argument('--depth', type=int, default=100)
     p.add_argument('--force', action='store_true', help='Overwrite existing .npz caches')
     return p.parse_args()
@@ -585,7 +852,15 @@ def parse_args():
 
 def main():
     args = parse_args()
-    write_schema(args.root, args.backend, args.data_dir, args.domains)
+    encoder = None
+    if args.semantic_model:
+        from mlp.semantic import LightweightSemanticEncoder
+        encoder = LightweightSemanticEncoder(
+            model_name=args.semantic_model,
+            device=args.semantic_device,
+            batch_size=args.semantic_batch_size,
+        )
+    write_schema(args.root, args.backend, args.data_dir, args.domains, args.semantic_model)
     for domain in args.domains:
         prepare_domain(
             data_dir=args.data_dir,
@@ -595,6 +870,8 @@ def main():
             backend=args.backend,
             depth=args.depth,
             force=args.force,
+            lexical_cache=args.lexical_cache,
+            semantic_encoder=encoder,
         )
 
 

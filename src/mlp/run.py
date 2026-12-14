@@ -29,7 +29,7 @@ import numpy as np
 import torch
 
 import common.base as C
-from mlp.dataset import branch_slices, load_split_dataset
+from mlp.dataset import FEATURE_SETS, branch_slices, load_split_dataset
 from mlp.losses import compute_loss
 from mlp.model import build_model
 
@@ -316,22 +316,22 @@ def train_single(
 
 
 ABLATION_PRESETS = [
-    # 1. Legacy-like baseline: Pointwise BCE + Global norm + No residual
-    {'name': '03_mlp_bce_global', 'arch': 'mlp', 'feature_set': 'dual', 'norm': 'global', 'add_gap': False, 'loss_name': 'bce', 'residual': False},
-    # 2. + Query-wise norm
-    {'name': '03_mlp_bce_qnorm', 'arch': 'mlp', 'feature_set': 'dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'bce', 'residual': False},
-    # 3. + Listwise Softmax loss
-    {'name': '03_mlp_listwise_qnorm', 'arch': 'mlp', 'feature_set': 'dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': False},
-    # 4. + BM25 Residual Anchoring (all 3 upgrades together!)
-    {'name': '03_mlp_dual_res', 'arch': 'mlp', 'feature_set': 'dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
-    # 5. History-Gated Dual-Branch Residual MLP
-    {'name': '03_mlp_gated_res', 'arch': 'gated', 'feature_set': 'dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
-    # 6. Opening-report controlled baseline: Concat MLP (same Listwise + Residual + Q-norm, concat features only)
-    {'name': '03_mlp_concat_res', 'arch': 'mlp', 'feature_set': 'concat', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
-    # 7. History-range ablation: no history
-    {'name': '03_mlp_nohist_res', 'arch': 'mlp', 'feature_set': 'no_history', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
-    # 8. History-range ablation: last 1 turn
-    {'name': '03_mlp_last1_res', 'arch': 'mlp', 'feature_set': 'last_turn', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    # --- v1 training-method ablations (using v1 28 features) ---
+    {'name': '03_mlp_bce_global', 'arch': 'mlp', 'feature_set': 'v1_dual', 'norm': 'global', 'add_gap': False, 'loss_name': 'bce', 'residual': False},
+    {'name': '03_mlp_bce_qnorm', 'arch': 'mlp', 'feature_set': 'v1_dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'bce', 'residual': False},
+    {'name': '03_mlp_listwise_qnorm', 'arch': 'mlp', 'feature_set': 'v1_dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': False},
+    {'name': '03_mlp_v1_dual_res', 'arch': 'mlp', 'feature_set': 'v1_dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    # --- v2 feature upgrade ablations (#4 MaxP, #5 Bigram/Prox, #7 Semantic) ---
+    {'name': '03_mlp_v2_maxp', 'arch': 'mlp', 'feature_set': 'dual_maxp', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    {'name': '03_mlp_v2_prox', 'arch': 'mlp', 'feature_set': 'dual_prox', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    {'name': '03_mlp_v2_lex', 'arch': 'mlp', 'feature_set': 'dual_lex', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    {'name': '03_mlp_v2_sem_only', 'arch': 'mlp', 'feature_set': 'dual_sem_only', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    {'name': '03_mlp_v2_full', 'arch': 'mlp', 'feature_set': 'dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    {'name': '03_mlp_v2_gated_lex', 'arch': 'gated', 'feature_set': 'dual_lex', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    {'name': '03_mlp_v2_gated_full', 'arch': 'gated', 'feature_set': 'dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    # --- Controlled Concat baselines (v2 pure lexical vs v2 + semantic) ---
+    {'name': '03_mlp_v2_concat_lex', 'arch': 'mlp', 'feature_set': 'concat', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    {'name': '03_mlp_v2_concat_full', 'arch': 'mlp', 'feature_set': 'concat_sem', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
 ]
 
 
@@ -356,7 +356,7 @@ def parse_args():
     add_common(p_train)
     p_train.add_argument('--name', required=True, help='Method name (prefix with 03_mlp_ for audit.py invariant check)')
     p_train.add_argument('--arch', choices=['mlp', 'gated'], default='mlp')
-    p_train.add_argument('--feature-set', choices=['concat', 'no_history', 'last_turn', 'dual'], default='dual')
+    p_train.add_argument('--feature-set', choices=sorted(FEATURE_SETS.keys()), default='dual')
     p_train.add_argument('--norm', choices=['query', 'global', 'none'], default='query')
     p_train.add_argument('--no-gap', action='store_true')
     p_train.add_argument('--loss', choices=['listwise', 'pairwise', 'bce'], default='listwise')
@@ -370,7 +370,7 @@ def parse_args():
     add_common(p_refit)
     p_refit.add_argument('--name', required=True)
     p_refit.add_argument('--arch', choices=['mlp', 'gated'], default='mlp')
-    p_refit.add_argument('--feature-set', choices=['concat', 'no_history', 'last_turn', 'dual'], default='dual')
+    p_refit.add_argument('--feature-set', choices=sorted(FEATURE_SETS.keys()), default='dual')
     p_refit.add_argument('--norm', choices=['query', 'global', 'none'], default='query')
     p_refit.add_argument('--no-gap', action='store_true')
     p_refit.add_argument('--loss', choices=['listwise', 'pairwise', 'bce'], default='listwise')

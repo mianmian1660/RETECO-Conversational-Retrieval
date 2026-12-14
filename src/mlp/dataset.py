@@ -12,21 +12,43 @@ from mlp.prepare import FEATURE_GROUPS, FEATURE_NAMES, SCORE_GAP_FEATURES, TURN_
 
 NAME_TO_IDX = {name: i for i, name in enumerate(FEATURE_NAMES)}
 
+V1_INDICES = list(range(28))
+MAXP_INDICES = [NAME_TO_IDX[n] for n in FEATURE_GROUPS['maxp']]
+PROX_INDICES = [NAME_TO_IDX[n] for n in FEATURE_GROUPS['proximity']]
+SEM_INDICES = [NAME_TO_IDX[n] for n in FEATURE_GROUPS['semantic']]
+
 FEATURE_SETS = {
-    # Pure full-query concatenation baseline (no separate q vs h features)
+    # v1 baseline (original 28 features)
+    'v1_dual': V1_INDICES,
+    'v1_concat': [NAME_TO_IDX[n] for n in FEATURE_GROUPS['v1_concat']],
+    # Controlled concat baselines (v2 pure lexical vs v2 + semantic)
     'concat': [NAME_TO_IDX[n] for n in FEATURE_GROUPS['concat']],
-    # Current query only + doc stats (history-range ablation: no history)
-    'no_history': [NAME_TO_IDX[n] for n in (
-        FEATURE_GROUPS['current'] + ['inverse_rank', 'log_rank', 'log_doc_length', 'query_len_log', 'has_pronoun']
-    )],
-    # Current query + last turn only (history-range ablation: last 1 turn)
-    'last_turn': [NAME_TO_IDX[n] for n in (
-        FEATURE_GROUPS['current']
-        + FEATURE_GROUPS['last_turn_only']
-        + ['inverse_rank', 'log_rank', 'log_doc_length', 'depth_norm', 'query_len_log', 'has_pronoun']
-    )],
-    # Full dual-branch features (current + history + cross + context)
+    'concat_sem': [NAME_TO_IDX[n] for n in FEATURE_GROUPS['concat_sem']],
+    # Step-by-step feature ablations on top of v1_dual
+    'dual_maxp': V1_INDICES + MAXP_INDICES,
+    'dual_prox': V1_INDICES + PROX_INDICES,
+    'dual_lex': V1_INDICES + MAXP_INDICES + PROX_INDICES,
+    'dual_sem_only': V1_INDICES + SEM_INDICES,
+    # Full v2 dual features (v1 + #4 MaxP + #5 Bigram/Prox + #7 Semantic)
     'dual': list(range(len(FEATURE_NAMES))),
+    # History-range ablations (pure lexical)
+    'no_history': [NAME_TO_IDX[n] for n in (
+        [
+            'current_bm25_raw', 'current_bm25_ratio', 'current_cover',
+            'current_idf_cover', 'current_precision', 'current_identifier_cover',
+            'current_maxp_idf_cover', 'current_bigram_cover', 'current_min_span_prox',
+            'inverse_rank', 'log_rank', 'log_doc_length', 'query_len_log', 'has_pronoun',
+        ]
+    )],
+    'last_turn': [NAME_TO_IDX[n] for n in (
+        [
+            'current_bm25_raw', 'current_bm25_ratio', 'current_cover',
+            'current_idf_cover', 'current_precision', 'current_identifier_cover',
+            'current_maxp_idf_cover', 'current_bigram_cover', 'current_min_span_prox',
+            'last_turn_bm25_raw', 'last_turn_cover',
+            'inverse_rank', 'log_rank', 'log_doc_length', 'depth_norm', 'query_len_log', 'has_pronoun',
+        ]
+    )],
 }
 
 
@@ -37,7 +59,6 @@ def query_wise_anchor(bm25_raw: np.ndarray) -> np.ndarray:
     std = x.std(axis=1, keepdims=True)
     safe_std = np.where(std < 1e-6, 1.0, std)
     out = (x - mean) / safe_std
-    # If all scores in a query are identical, anchor is exactly 0.
     return np.where(std < 1e-6, 0.0, out).astype(np.float32)
 
 
@@ -48,15 +69,7 @@ def transform_features(
     add_gap_to_max: bool = True,
     global_stats: tuple = None,
 ):
-    """Normalize (N, K, D_all) -> (N, K, D_out) with Query-wise or Global normalization.
-
-    Key safety rules:
-    1. Constant columns within a query (e.g., history features at turn 0) never divide by zero.
-    2. Turn-level context features (depth_norm, query_len_log, has_pronoun, qh_overlap) are
-       NOT centered per query, because they are constant across all K candidates of a query.
-    3. When add_gap_to_max=True and norm='query', appends `x - max_k(x)` for score/overlap
-       columns so the model sees both relative rank standing (z-score) and gap to #1.
-    """
+    """Normalize (N, K, D_all) -> (N, K, D_out) with Query-wise or Global normalization."""
     names = [FEATURE_NAMES[i] for i in selected_indices]
     x = raw_features[:, :, selected_indices].astype(np.float32, copy=True)
 
@@ -79,7 +92,6 @@ def transform_features(
             if gap_cols:
                 sub = x[:, :, gap_cols]
                 gap = sub - sub.max(axis=1, keepdims=True)
-                # Scale gap gently with log1p(|gap|) sign-preserving to keep gradients well-behaved
                 gap_scaled = -np.log1p(np.maximum(-gap, 0.0))
                 out_parts.append(gap_scaled.astype(np.float32))
                 out_names += [f'{names[j]}_gap' for j in gap_cols]
@@ -153,7 +165,6 @@ def load_split_dataset(
     selected = FEATURE_SETS[feature_set]
     bundles = [load_domain_bundle(root, d, split) for d in domains]
 
-    # Fit global stats across all loaded domains if requested and not supplied
     if norm == 'global' and global_stats is None:
         all_raw = np.concatenate([b['arrays']['features'][:, :, selected] for b in bundles], axis=0)
         flat = all_raw.reshape(-1, all_raw.shape[-1])

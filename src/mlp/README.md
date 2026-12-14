@@ -1,0 +1,96 @@
+# `src/mlp/`：历史感知 MLP 重排模块与实验结果
+
+本目录是面向 RETECO Track 2a（多轮对话检索）的独立 MLP 重排实现，完全解耦旧流水线的 Word2Vec、GPU 卡号锁与 18 方法冻结门，直接复用官方 BM25 与 `src/evaluation/audit.py` 独立评测。
+
+## 1. 官方 `dev`（11 域、858 轮、同 `seed42` 协议）总对照表
+
+| 方法 | nDCG@10 | Recall@100 | MRR@100 |
+| --- | ---: | ---: | ---: |
+| B0：当前追问 BM25 | 0.18269 | 0.55607 | 0.18527 |
+| B2：ConvSearch-R1 + BM25 | 0.36252 | 0.75946 | 0.37506 |
+| B1：全历史 BM25 | 0.43875 | 0.82171 | 0.46364 |
+| 原 M01：GaussianNB 重排 | 0.40634 | 0.82171 | 0.43481 |
+| 原 M02：LR 重排 | 0.43386 | 0.82171 | 0.44929 |
+| 原 M03：MLP 重排（改前） | 0.44171 | 0.82171 | 0.46053 |
+| 原 M12：SPLADE | 0.44234 | 0.87409 | 0.46790 |
+| 原 M15：Qwen3-Reranker 重排 | 0.44264 | 0.93154 | 0.44011 |
+| 原 M14：BM25 + DIVER 混合 | 0.48220 | 0.93154 | 0.50254 |
+| 原 M13：DIVER (4B) | 0.49076 | 0.92619 | 0.50955 |
+| 原 N01：DIVER (4B) + 全文分块 MaxP | 0.53714 | **0.94283** | 0.55381 |
+| 新 v1：拼接残差 MLP (`03_mlp_concat_res`) | 0.48497 | 0.82171 | 0.52325 |
+| 新 v1：分路残差 MLP (`03_mlp_dual_res`) | 0.49722 | 0.82171 | 0.53372 |
+| 新 v1：门控分路 MLP (`03_mlp_gated_res`) | 0.49548 | 0.82171 | 0.53340 |
+| 新 v2：拼接纯词法 MLP (`03_mlp_v2_concat_lex`) | 0.50740 | 0.82171 | 0.54086 |
+| 新 v2：分路纯词法 MLP (`03_mlp_v2_lex`) | 0.50589 | 0.82171 | 0.53649 |
+| 新 v2：门控纯词法 MLP (`03_mlp_v2_gated_lex`) | 0.50904 | 0.82171 | 0.54189 |
+| 新 v2：拼接完整版 MLP (`03_mlp_v2_concat_full`) | 0.53006 | 0.82171 | 0.55729 |
+| 新 v2：门控完整版 MLP (`03_mlp_v2_gated_full`) | 0.53562 | 0.82171 | 0.56047 |
+| **新 v2：分路完整版 MLP (`03_mlp_v2_full`)** | **0.53828** | 0.82171 | **0.56243** |
+
+> 评测协议：RETECO SemEval-2027 Track 2a（revision `c21e10ba8aa60eaa201f60fc4604364469c5ec17`），11 域等权宏平均，线性 gain nDCG@10；全部运行均通过 `audit.py` 候选集合不变量检查、`pytrec_eval` 独立复核（最大误差 `< 1e-12`）与官方 `format_checker.py` 校验。
+
+### 三种子稳定性（`seed = 42 / 43 / 44`，官方 `dev` nDCG@10）
+
+| 方法 | seed42 | seed43 | seed44 | 均值 ± 标准差 |
+| --- | ---: | ---: | ---: | ---: |
+| 原 M03：MLP 重排（改前） | 0.44171 | 0.41835 | 0.43566 | 0.43191 ± 0.00990 |
+| v1 拼接残差 MLP (`03_mlp_concat_res`) | 0.48497 | 0.48179 | 0.47873 | 0.48183 ± 0.00255 |
+| v1 分路残差 MLP (`03_mlp_dual_res`) | 0.49722 | 0.50341 | 0.49132 | 0.49732 ± 0.00493 |
+| v1 门控分路 MLP (`03_mlp_gated_res`) | 0.49548 | 0.49309 | 0.49908 | 0.49588 ± 0.00246 |
+| v2 拼接纯词法 MLP (`03_mlp_v2_concat_lex`) | 0.50740 | 0.50726 | 0.50347 | 0.50605 ± 0.00182 |
+| v2 分路纯词法 MLP (`03_mlp_v2_lex`) | 0.50589 | 0.50387 | 0.51337 | 0.50771 ± 0.00409 |
+| v2 门控纯词法 MLP (`03_mlp_v2_gated_lex`) | 0.50904 | 0.50292 | 0.51509 | 0.50902 ± 0.00497 |
+| v2 拼接完整版 MLP (`03_mlp_v2_concat_full`) | 0.53006 | 0.52583 | 0.53256 | 0.52948 ± 0.00278 |
+| v2 分路完整版 MLP (`03_mlp_v2_full`) | 0.53828 | 0.53469 | 0.53629 | 0.53642 ± 0.00147 |
+| **v2 门控完整版 MLP (`03_mlp_v2_gated_full`)** | 0.53562 | **0.53870** | 0.53704 | **0.53712 ± 0.00126** |
+
+## 2. 核心改进总结
+
+- **v1（训练范式与基础结构升级）**：
+  1. **Listwise Softmax 排序损失**（`losses.py`）：单查询 Top-100 候选联合优化，替代原 Pointwise BCE；
+  2. **BM25 残差锚定**（`model.py`）：`final_score = anchor_scale * anchor + delta`，最后一层全零初始化，第 0 轮严格保序等于 B1；
+  3. **Query-wise 归一化**（`dataset.py`）：单查询内部 100 篇候选做 Z-score 与 `score - max_score` 榜首分差，保护轮次级上下文特征不被中心化；
+  4. **分路特征与历史门控**：将“当前问题–文档”与“对话历史–文档”特征解耦建模（`ResidualMLP` / `GatedDualMLP`）。
+- **v2（输入特征升级，共 44 维）**：
+  - **纯词法版（39 维，零预训练模型 · 纯 CPU）**：在 v1 28 维基础上新增 **#4 滑窗词法 MaxP**（150 词窗口、75 词步长，含同段落 `joint_maxp_cover`）与 **#5 Bigram / 跨路词距近邻**；
+  - **完整版（44 维）**：再叠加 **#7 轻量 33M 语义相似度**（`BAAI/bge-small-en-v1.5` 分块 MaxP 余弦相似度，仅编码 BM25 Top-100 唯一候选文档）。
+
+## 3. 目录文件说明
+
+| 文件 | 作用 |
+| --- | --- |
+| `prepare.py` | 重建官方 BM25（或 starter BM25）候选池、基线 `.trec`（`b0` / `b1` / `b1_last1`）与 44 维 `.npz` 特征缓存 |
+| `semantic.py` | 轻量语义双塔编码器（#7，支持长文档分块 MaxP 与 CUDA/CPU 自适应） |
+| `dataset.py` | Query-wise / Global 归一化、特征分组掩码（`v1_dual` / `dual_lex` / `dual` / `concat` / `concat_sem` 等）与数据加载 |
+| `losses.py` | Listwise Softmax Cross-Entropy、Pairwise RankNet、Pointwise BCE |
+| `model.py` | `ResidualMLP` 与 `GatedDualMLP`（零初始化残差锚定） |
+| `run.py` | 统一 CLI：`train`（`valid` 选 epoch）、`ablation`（一键消融）、`refit`（全 `train` 多种子重拟合导出 `dev`） |
+| `analyze.py` | 读取 `audit.py` 逐 query 指标文件，统计按对话深度（`T1..T5+`）分层得分 |
+
+## 4. 复跑命令（在仓库根目录执行）
+
+```bash
+# 1) 运行本地合成单元测试（无需语料或 GPU）
+.venv-mlp/bin/python -m unittest tests/test_mlp.py -v
+
+# 2) 构建 11 域 44 维 v2 特征缓存（train + dev）
+.venv-mlp/bin/python src/mlp/prepare.py \
+  --root runs/mlp-v2 \
+  --splits train dev \
+  --backend official \
+  --semantic-model BAAI/bge-small-en-v1.5
+
+# 3) 在 train 内部 valid 集上跑全量特征消融
+.venv-mlp/bin/python src/mlp/run.py ablation --root runs/mlp-v2 --epochs 30 --device cpu
+
+# 4) 用 valid 冻结的 epoch 在全量 train 上重拟合（3 种子）并导出 dev
+.venv-mlp/bin/python src/mlp/run.py refit \
+  --root runs/mlp-v2 --name 03_mlp_v2_full --arch mlp --feature-set dual \
+  --epochs 9 --seeds 42 43 44 --device cpu
+
+# 5) 复用仓库独立审计脚本评测 dev
+.venv-mlp/bin/python src/evaluation/audit.py \
+  --stage evaluate --root runs/mlp-v2 --split dev \
+  --methods b0 b1 03_mlp_v2_concat_full 03_mlp_v2_full 03_mlp_v2_gated_full \
+  --label mlp_v2_dev
+```

@@ -26,7 +26,15 @@ from evaluation.audit import read_checked
 from mlp.dataset import FEATURE_SETS, branch_slices, query_wise_anchor, transform_features
 from mlp.losses import compute_loss, listwise_softmax_loss
 from mlp.model import build_model
-from mlp.prepare import FEATURE_NAMES, TURN_LEVEL_FEATURES, prepare_domain
+from mlp.prepare import (
+    FEATURE_NAMES,
+    TURN_LEVEL_FEATURES,
+    DocPassageCache,
+    content_bigrams,
+    cross_term_proximity,
+    min_distinct_term_proximity,
+    prepare_domain,
+)
 from mlp.run import train_single
 
 
@@ -100,6 +108,42 @@ class MlpCoreTests(unittest.TestCase):
         final_loss = float(compute_loss('listwise', s2, y).item())
         self.assertLess(final_loss, init_loss)
         self.assertEqual(int(s2[1].argmax().item()), 3)
+
+    def test_maxp_bigram_and_proximity_signals(self):
+        # Doc 0: query terms ("clear", "password") and history term ("router") appear adjacent inside one passage
+        filler = ['filler'] * 400
+        doc_close = filler + ['reset', 'router', 'clear', 'password'] + filler
+        # Doc 1: same exact words, but scattered 400 words apart across the long doc
+        doc_far = ['router'] + filler + ['clear'] + filler + ['password']
+        cache = DocPassageCache([doc_close, doc_far], window_size=150, stride=75)
+        e_close, e_far = cache.get(0), cache.get(1)
+        idf = {'router': 3.0, 'reset': 2.5, 'clear': 3.0, 'password': 3.5}
+
+        # #5 Bigram: ("clear", "password") present in close doc, absent in far doc
+        q_bg = content_bigrams(['clear', 'password'])
+        self.assertGreater(len(q_bg & e_close['bigrams']), len(q_bg & e_far['bigrams']))
+
+        # #5 Proximity: close doc >> far doc
+        p_close = min_distinct_term_proximity({'clear', 'password'}, e_close['pos'], idf)
+        p_far = min_distinct_term_proximity({'clear', 'password'}, e_far['pos'], idf)
+        self.assertGreater(p_close, p_far * 3.0)
+
+        # #5 Cross-branch proximity (q vs h)
+        cp_close = cross_term_proximity({'clear', 'password'}, {'router'}, e_close['pos'], idf)
+        cp_far = cross_term_proximity({'clear', 'password'}, {'router'}, e_far['pos'], idf)
+        self.assertGreater(cp_close, cp_far * 3.0)
+
+        # #4 MaxP: best 150-token window in close doc hits BOTH q and h simultaneously, far doc does not
+        max_joint_close = max(
+            (len({'clear', 'password'} & ws) / 2.0) * (len({'router'} & ws) / 1.0)
+            for ws, _ in e_close['windows']
+        )
+        max_joint_far = max(
+            (len({'clear', 'password'} & ws) / 2.0) * (len({'router'} & ws) / 1.0)
+            for ws, _ in e_far['windows']
+        )
+        self.assertEqual(max_joint_close, 1.0)
+        self.assertEqual(max_joint_far, 0.0)
 
     def test_end_to_end_prepare_train_and_audit_compatibility(self):
         with tempfile.TemporaryDirectory() as tmp:
