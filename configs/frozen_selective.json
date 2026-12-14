@@ -1,0 +1,82 @@
+{
+  "data_revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "model_revision": "0636807efe35ed78494dcc3d55a91a9f71e88991",
+  "starter_revision": "7ee8acfa711639290bed5ff5b5a5aad9480ba539",
+  "author_revision": "e7854c89a79c904f331b306d36edde6e9ed12484",
+  "pilot_domains": [
+    "biology",
+    "medicalsciences"
+  ],
+  "seed": 42,
+  "validation_fraction": 0.2,
+  "route_gap": 0.01,
+  "budget": 0.5,
+  "gpus": [
+    0,
+    1
+  ],
+  "temperature": 0.7,
+  "top_p": 1.0,
+  "max_tokens": 4096,
+  "margin_formula": "(score1-score2)/max(abs(score1),1e-12)",
+  "route": "selective_rewrite",
+  "domains": [
+    "biology",
+    "drones",
+    "earth_science",
+    "economics",
+    "hardware",
+    "law",
+    "medicalsciences",
+    "politics",
+    "psychology",
+    "robotics",
+    "sustainable_living"
+  ],
+  "generation_batch_size": 32,
+  "features": [
+    "query_whitespace_length",
+    "normalized_top2_margin",
+    "pronoun_indicator",
+    "conversation_depth_zero_based",
+    "current_history_top10_overlap"
+  ],
+  "ablation_features": [
+    "query_whitespace_length",
+    "normalized_top2_margin"
+  ],
+  "logistic": {
+    "C": 1.0,
+    "max_iter": 1000,
+    "solver": "lbfgs",
+    "scaler": "StandardScaler",
+    "fit_for_dev": "all official train"
+  },
+  "random_seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "validation_evidence": "runs/expanded/train/policy_results.json",
+  "validation_evidence_sha256": "2d1c893de11bdd626e94644e298f665c8fae1e868a35688e3ec7df391876f6b5",
+  "validation_topics": 428,
+  "validation_ndcg": {
+    "history": 0.49842656392931023,
+    "rewrite": 0.4130389543153452,
+    "random": 0.45884075745347663,
+    "confidence": 0.4621808497568319,
+    "logistic": 0.48449984785493716,
+    "ablation": 0.44883966826127036,
+    "oracle": 0.563563685183762
+  },
+  "frozen_before_dev": true,
+  "format_validation": "33 complete train run files, zero errors and warnings",
+  "decision": "Retain prespecified features and 50% budget. LR beats same-budget controls but not zero-call history; assess unchanged on dev."
+}

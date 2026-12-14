@@ -1,0 +1,88 @@
+# =========================================================
+# RETECO 2a 课程项目 .gitignore
+# 原则：数据、模型、运行结果、缓存、虚拟环境、密钥不入库；
+#       configs/ 下的配置样例（*.example.yaml 等）可以入库。
+# =========================================================
+
+# ---------- 数据（原始语料、qrels 副本、样例包解压内容） ----------
+/data/
+/datasets/
+/reteco_data/
+/data_raw/
+/data_processed/
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+
+# ---------- 模型权重与向量索引 ----------
+/models/
+/checkpoints/
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.faiss
+*.index
+
+# ---------- 运行结果与提交文件 ----------
+/runs/
+/results/
+/outputs/
+/baselines/
+*.trec
+*.run
+
+# ---------- 开题报告（PPT/图片/生成中间产物，仅本地保留） ----------
+/开题报告/
+
+# ---------- 缓存 ----------
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.cache/
+
+# ---------- 虚拟环境 ----------
+.venv/
+venv/
+env/
+.conda/
+miniconda3/
+
+# ---------- 密钥与本地私有配置 ----------
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+credentials.json
+
+# ---------- 编辑器与系统临时文件 ----------
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ---------- 日志 ----------
+*.log
+
+
+# ---------- 文档：只入库关键文档，过程文档仅本地保留 ----------
+# 新增关键文档时先在这里加白名单，再 git add。
+/docs/*
+!/docs/代码导读.md
+!/docs/项目资料.md
+!/docs/十五方案实验结果.md
+!/docs/十五方案课内实现.md
+!/docs/十五方案GPU代码说明.md
+!/docs/十五方案评测核心代码说明.md
+
+.venv-*/

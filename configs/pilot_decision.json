@@ -1,0 +1,16 @@
+{
+  "route": "selective_rewrite",
+  "evidence_path": "runs/pilot/policy_results.json",
+  "threshold": 0.01,
+  "oracle_ndcg": 0.5668554789313269,
+  "best_simple_strategy": "confidence",
+  "best_simple_ndcg": 0.5085017465978031,
+  "oracle_gap": 0.05835373233352381,
+  "domain_oracle_gaps": {"biology": 0.0493928021823109, "medicalsciences": 0.0673146624847369},
+  "validation_topics": {"biology": 56, "medicalsciences": 32},
+  "train_labels": {"positive": 97, "negative": 201},
+  "pilot_batch_size": 8,
+  "expanded_batch_size": 32,
+  "domains": ["biology", "drones", "earth_science", "economics", "hardware", "law", "medicalsciences", "politics", "psychology", "robotics", "sustainable_living"],
+  "interpretation": "Useful oracle gap in both domains. Logistic exceeds random and ablation in macro nDCG but does not exceed confidence; retain all controls for final evaluation."
+}

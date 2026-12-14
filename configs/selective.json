@@ -1,0 +1,16 @@
+{
+  "data_revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "model_revision": "0636807efe35ed78494dcc3d55a91a9f71e88991",
+  "starter_revision": "7ee8acfa711639290bed5ff5b5a5aad9480ba539",
+  "author_revision": "e7854c89a79c904f331b306d36edde6e9ed12484",
+  "pilot_domains": ["biology", "medicalsciences"],
+  "seed": 42,
+  "validation_fraction": 0.2,
+  "route_gap": 0.01,
+  "budget": 0.5,
+  "gpus": [0, 1],
+  "temperature": 0.7,
+  "top_p": 1.0,
+  "max_tokens": 4096,
+  "margin_formula": "(score1-score2)/max(abs(score1),1e-12)"
+}

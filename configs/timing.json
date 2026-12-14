@@ -1,0 +1,13 @@
+{
+  "domains": "frozen_selective.json 中的全部 11 个域",
+  "sample_rule": "按官方发布的对话/轮次顺序取前 16 个 dev 话题 id，所有策略使用完全相同的一批",
+  "sample_per_domain": 16,
+  "generation_batch_size": 8,
+  "random_seed": 0,
+  "gpu_assignment": "按域序号对 2 取模分配；物理卡 0、1 各一个 worker",
+  "concurrency": 2,
+  "warmup": "每个需要生成的策略先做一次 BM25 查询和一次 8 token 的生成预热",
+  "cold_measure": "整条命令的实际耗时，包含建索引、加载模型和预热",
+  "warm_measure": "实际检索、特征与选择、生成、改写后重新检索各阶段耗时；不含启动与预热",
+  "cache": "必须使用全新目录，不允许复用已有改写结果"
+}

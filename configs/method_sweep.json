@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "seed": 42,
+  "gpus": [2, 3],
+  "domains": ["biology", "drones", "earth_science", "economics", "hardware", "law", "medicalsciences", "politics", "psychology", "robotics", "sustainable_living"],
+  "data_revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "validation_fraction": 0.2,
+  "candidate_depth": 100,
+  "rrf_k": 60,
+  "word2vec": {"size": 128, "window": 5, "min_count": 3, "epochs": 5, "workers": 8},
+  "neural": {"epochs": 12, "batch_size": 256, "learning_rate": 0.001, "rnn_hidden": 64, "history_tokens": 384, "query_tokens": 96},
+  "rm3": {"documents": 10, "terms": 20, "original_weight": 0.5},
+  "encoding": {"document_tokens": 512, "query_tokens": 1024, "splade_tokens": 512, "reranker_tokens": 2048},
+  "generation": {"max_input_tokens": 3072, "max_new_tokens": 512, "batch_size": 4, "do_sample": false},
+  "models": {
+    "rewriter": {"repo": "Qwen/Qwen2.5-7B-Instruct", "revision": "a09a35458c702b33eeacc393d103063234e8bc28"},
+    "diver": {"repo": "AQ-MedAI/Diver-Retriever-4B", "revision": "ff7f8bc8d1827734dcf2bbfab99f065be618069a"},
+    "reranker": {"repo": "Qwen/Qwen3-Reranker-0.6B", "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473"},
+    "splade": {"repo": "naver/splade-cocondenser-ensembledistil", "revision": "49cf4c7b0db5b870a401ddf5e2669993ef3699c7"},
+    "quretec": {"repo": "uva-irlab/quretec", "revision": "1ea91bdff782f22e94439d736677d44f3d8153ff"}
+  },
+  "methods": {
+    "01_nb": "高斯朴素贝叶斯相关性重排",
+    "02_lr": "逻辑回归相关性重排",
+    "03_mlp": "多层感知机相关性重排",
+    "04_w2v": "Word2Vec IDF加权语义召回",
+    "05_dan": "深度平均网络相关性重排",
+    "06_bigru": "双向GRU历史词选择改写",
+    "07_rm3": "BM25伪相关反馈RM3",
+    "08_quretec": "QuReTeC历史词分类改写",
+    "09_minimal": "保留术语的最小生成式改写",
+    "10_multiquery": "多查询改写与RRF融合",
+    "11_dualview": "词法与语义双视角改写融合（本组改编）",
+    "12_splade": "SPLADE学习型稀疏检索",
+    "13_diver": "DIVER推理型稠密检索",
+    "14_hybrid": "全历史BM25与DIVER融合",
+    "15_qwenrerank": "Qwen3-Reranker对混合候选重排"
+  }
+}

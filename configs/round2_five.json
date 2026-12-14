@@ -1,0 +1,18 @@
+{
+  "schema": "round2-five-v1",
+  "root": "runs/round2-five-20261202",
+  "old_root": "runs/method-sweep-20261202",
+  "gpus": [2, 3],
+  "seeds": [42, 43, 44],
+  "query_tokens": 2048,
+  "chunk_tokens": 512,
+  "chunk_overlap": 128,
+  "generation": {"input_tokens": 8192, "new_tokens": 256, "added_tokens": 128},
+  "feedback": {"documents": 5, "window_tokens": 384, "overlap": 96, "windows_per_document": 3, "max_clues": 5},
+  "models": {
+    "diver": {"repo": "AQ-MedAI/Diver-Retriever-4B", "revision": "ff7f8bc8d1827734dcf2bbfab99f065be618069a"},
+    "rewriter": {"repo": "Qwen/Qwen2.5-7B-Instruct", "revision": "a09a35458c702b33eeacc393d103063234e8bc28"},
+    "retpo": {"repo": "dmis-lab/RetPO", "revision": "ab17529901b2969a20d8f34c47c177231ccfb373", "subdirectory": "llama2-7b-retpo-topiocqa"},
+    "selector": {"repo": "microsoft/deberta-v3-base", "revision": "8ccc9b6f36199bec6961081d44eb72fb3f7353f3"}
+  }
+}
