@@ -10,6 +10,86 @@
 
 N01 相对 DIVER 提高 **0.04638**，对话级 bootstrap 95% 区间为 [0.02650, 0.06751]。至少有一个长相关文档的 336 轮从 0.37627 提高到 0.50064，相关文档全短的 522 轮从 0.55834 降至 0.55243。两组领域构成不同，无法单独归因于长度。方案来自开发集诊断，尚未在隐藏测试集上验证。
 
+## 团队 Dev 排行榜
+
+[查看排行榜](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/tree/leaderboard) · [查看自动检查和发布日志](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/actions/workflows/dev-board.yml)
+
+**成员在各自服务器评分，GitHub 检查汇总文件，维护者手动合并。** 首次发布成功后会创建 `leaderboard` 分支。首页上方的历史结果只供参考，不自动计入新榜。榜单使用公开 dev，成绩均为自报，不能当成官方隐藏测试成绩。
+
+| 我要做什么 | 从最新 main 新建分支 | PR 里放什么 |
+| --- | --- | --- |
+| 提交成绩 | `score/用户名-实验名` | 只新增 `leaderboard/submissions/用户名/实验名.json` |
+| 分享方法 | `method/用户名-方法名` | 实现、可公开的配置、测试和复现说明 |
+
+两类 PR 可独立审核。调参时保留本地记录，选出想展示的实验再上榜。不要提交语料、标签、原始排名、模型、主机信息、密钥或个人路径。仓库公开，提交前检查文件和提交历史。
+
+### 1. 在自己的实验服务器准备数据
+
+以下命令从团队仓库根目录运行，示例使用有仓库写权限的成员账号。第一次先克隆仓库，后续从更新 main 开始。评分只需 Python 3.12、uv 和 CPU。训练与推理环境由成员自己配置。
+
+```bash
+git switch main
+git pull --ff-only origin main
+python3 src/data/track2.py --split train
+```
+
+在 train 内按完整对话划分训练和验证，选好方法后固定代码、配置和种子。确认 GPU 授权及可用性，按机器设置 CUDA_VISIBLE_DEVICES。只使用当前查询、允许的历史和官方语料，禁止用当前答案、相关文档标签或文档 ID 规律预测。固定方案后准备 dev。下面的仓库配置用于下载器核对域列表，不能代替你自己的实验配置。
+
+```bash
+python3 src/data/track2.py --split dev --freeze configs/frozen_selective.json
+```
+
+默认目录为 `~/datasets/reteco/track2_recor`。已有数据可跳过下载，在评分命令加 `--data /path/to/track2_recor`。程序按[文件清单](configs/dev_manifest.json)核对 11 域的语料、查询、qrels。版本不符时请在新目录准备固定版本，避免覆盖已有实验。
+
+### 2. 运行算法，导出预测
+
+在方法分支提交实际运行的代码，保存完整提交号。运行自己的算法，导出到忽略目录，例如 `runs/maxp-v1/biology.trec`、`runs/maxp-v1/drones.trec`，其余域名见清单。每个域一个文件，每轮恰好 100 个不同的本域文档。下面仅示意前两行。
+
+```text
+ex_3025_turn_1 Q0 doc_123 1 100 maxp
+ex_3025_turn_1 Q0 doc_456 2 99 maxp
+```
+
+六列依次为查询 ID、Q0、文档 ID、名次、分数、方法标识。每轮从 1 连续排到 100，分数有限且严格递减。遇到同分先确定顺序，再用 `101 - rank` 编码。可复用 [write_run](src/common/base.py)。保留原始预测和配置供复核。
+
+### 3. 在干净的成绩分支评分
+
+以下示例假设仍在刚完成实验的方法提交上，工作区已干净，预测和实验配置保存在忽略的 runs 目录。将示例账号、实验名、配置、硬件和种子改成实际值。若从别处运行实验，直接填写当时的完整 40 位代码提交号。
+
+```bash
+AUTHOR=alice
+EXP=maxp-v1
+CODE_SHA=$(git rev-parse HEAD)
+git fetch origin main
+git switch --no-track -c "score/$AUTHOR-$EXP" origin/main
+uv run --no-project --python 3.12 --with pytrec-eval-terrier==0.5.11 \
+  python src/evaluation/score_dev.py \
+  --runs "runs/$EXP" --config "runs/$EXP/config.json" --commit "$CODE_SHA" \
+  --author "$AUTHOR" --experiment "$EXP" --method "DIVER + MaxP" \
+  --hardware "2x RTX 4090" --seed 42
+python3.12 src/evaluation/leaderboard.py
+```
+
+账号用本人 GitHub 用户名小写，实验名用小写字母、数字和短横线。相同路径不会覆盖。评分程序检查全部话题和文档，按语料过滤 qrels，用 pytrec_eval 先求域内均值，再等权平均 11 域。按未舍入的 nDCG@10 降序排名，同分并列。Recall@100、MRR@100 和硬件供参考。配置与预测只记录哈希，复查时需保留原文件。
+
+### 4. 提交成绩 PR
+
+```bash
+git add "leaderboard/submissions/$AUTHOR/$EXP.json"
+git diff --cached
+git commit -m "Dev score $AUTHOR $EXP"
+git push -u origin "score/$AUTHOR-$EXP"
+```
+
+在 GitHub 点击 **Compare & pull request**，目标选 main。写明方法、实验代码链接、与基线相比改了什么、是否参考过 dev。进入 **Files changed** 确认只有一个新增 JSON。在 **Checks → Dev leaderboard → review** 查看检查，打开 Actions 本次运行的 Summary 预览排名。失败时在原 PR 分支修正并 push，无需另开 PR。若需重新生成，先把本分支尚未合并的 JSON 移出提交目录。
+
+### 5. 审核、合并和更新
+
+- **维护者**核对 PR 作者、代码版本、方法说明和异常分数。检查项包括单文件新增、目录归属、数据版本声明、11 域、总计 858 轮、数值范围和三个宏平均。GitHub 无法仅凭 JSON 证实原始预测、配置或硬件，必要时请成员现场复算。
+- **手动合并**检查通过的 PR。合并后 Actions 从 main 的全部成绩重建榜单，只向 leaderboard 分支发布生成的 README。无需自行修改榜单。发布失败时查看 Actions 日志，确认允许工作流写入该分支，再从 main 重跑工作流。
+- **更正历史成绩**请联系维护者单独处理。普通成绩 PR 禁止覆盖或删除已合并记录。仓库未强制启用分支保护，维护者应拒绝未通过检查的合并。
+- **代码 PR** 从最新 main 新建方法分支，或继续原方法分支。只提交代码、配置、测试和复现说明，关联成绩 PR。不要从成绩分支继续写方法。无写权限的成员可在 fork 推送分支，向团队仓库 main 发 PR，作者目录规则相同。
+
 ## 展示与分工
 
 | 要讲清的问题 | 实验发现 | 阅读入口 |
@@ -29,7 +109,7 @@ N01 相对 DIVER 提高 **0.04638**，对话级 bootstrap 95% 区间为 [0.02650
 ```
 ├── README.md
 ├── configs/               固定参数与冻结配置（JSON，入库）
-├── scripts/               13 个 shell 入口
+├── scripts/               14 个 shell 入口
 ├── src/                   Python 实现，按职能分类
 │   ├── common/            数据边界、指纹、BM25、run 读写；同预算选择
 │   ├── data/              服务器取数、取模型
