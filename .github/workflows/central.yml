@@ -1,0 +1,89 @@
+name: Central Dev
+on:
+  pull_request_target:
+    branches: [main]
+    paths: ['submissions/**']
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: central-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
+jobs:
+  score:
+    if: github.ref == 'refs/heads/main'
+    environment: dev-scoring
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Never check out PR code. Only read one JSON blob by immutable SHA.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytrec-eval-terrier==0.5.11 pynacl==1.6.2
+      - uses: actions/cache@v4
+        with:
+          path: data/dev-cache
+          key: dev-${{ hashFiles('configs/dev_manifest.json') }}
+      - name: Fetch PR objects without checking them out
+        if: github.event_name == 'pull_request_target'
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "refs/pull/$NUMBER/head"
+      - name: Score encrypted predictions
+        shell: bash
+        env:
+          DEV_SCORING_KEY: ${{ secrets.DEV_SCORING_KEY }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request_target ]]; then
+            test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
+            args=(--pr "$BASE" "$HEAD_SHA" "$AUTHOR")
+          fi
+          python src/evaluation/central.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python src/evaluation/build_site.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dev-results
+          path: outputs/
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request_target'
+        with:
+          path: outputs/site
+  publish:
+    if: github.event_name != 'pull_request_target' && github.ref == 'refs/heads/main'
+    needs: score
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dev-results
+          path: outputs
+      - run: bash scripts/publish_board.sh outputs/README.md outputs/verified.json
+  pages:
+    if: github.event_name != 'pull_request_target' && github.ref == 'refs/heads/main'
+    needs: score
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

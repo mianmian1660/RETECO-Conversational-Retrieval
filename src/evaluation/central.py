@@ -2,6 +2,7 @@
 import argparse
 import gzip
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -102,6 +103,23 @@ def compute(meta, secret, cache):
             raise ValueError('无法解密或预测不合规，请核对密钥、11 域和每轮 Top 100 格式') from None
 
 
+def signature(records, secret):
+    key = hmac.digest(bytes.fromhex(secret), b'reteco-dev-results-v2', 'sha256')
+    return hmac.new(key, json.dumps(records, sort_keys=True).encode(), 'sha256').hexdigest()
+
+
+def verified_cache(secret):
+    result = subprocess.run(['git', 'show', 'refs/remotes/origin/leaderboard:verified.json'],
+                            cwd=ROOT, capture_output=True)
+    if result.returncode:
+        return {}
+    saved = json.loads(result.stdout)
+    rows = saved['records']
+    require(hmac.compare_digest(signature(rows, secret), saved['signature']),
+            '历史成绩签名不符，停止发布')
+    return {r['bundle_sha256']: r for r in rows}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--pr', nargs=3, metavar=('BASE', 'HEAD', 'AUTHOR'))
@@ -116,12 +134,27 @@ def main():
     records = []
     if manifests:
         require(secret, '未配置评测私钥')
-        dataset(args.cache)
+        history = verified_cache(secret)
+        seen = set()
+        ready = False
         for meta in manifests:
+            sha = meta['bundle_sha256']
+            require(sha not in seen, '重复提交同一密文')
+            seen.add(sha)
+            old = history.get(sha)
+            if old and all(old[k] == v for k, v in meta.items()):
+                records.append(old)
+                continue
+            if not ready:
+                dataset(args.cache)
+                ready = True
             print('Scoring', meta['author'], meta['experiment'], flush=True)
             records.append(compute(meta, secret, args.cache))
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / 'scores.json').write_text(json.dumps(records, ensure_ascii=False, indent=2)+'\n')
+    if not args.pr:
+        saved = dict(records=records, signature=signature(records, secret))
+        (args.output / 'verified.json').write_text(json.dumps(saved, ensure_ascii=False)+'\n')
     print(render(records, central=True))
 
 

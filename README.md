@@ -10,22 +10,23 @@
 
 N01 相对 DIVER 提高 **0.04638**，对话级 bootstrap 95% 区间为 [0.02650, 0.06751]。至少有一个长相关文档的 336 轮从 0.37627 提高到 0.50064，相关文档全短的 522 轮从 0.55834 降至 0.55243。两组领域构成不同，无法单独归因于长度。方案来自开发集诊断，尚未在隐藏测试集上验证。
 
+<a id="submit-dev"></a>
 ## 团队 Dev 排行榜
 
-[查看排行榜](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/tree/leaderboard) · [查看自动检查和发布日志](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/actions/workflows/dev-board.yml)
+**[打开网页版排行榜](https://mianmian1660.github.io/RETECO-Conversational-Retrieval/)** · [Markdown 榜](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/tree/leaderboard) · [中央评分日志](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/actions/workflows/central.yml) · [官方数据](https://huggingface.co/datasets/DataScience-UIBK/RETECO-SemEval2027)
 
-**成员在各自服务器评分，GitHub 检查汇总文件，维护者手动合并。** 首次发布成功后会创建 `leaderboard` 分支。首页上方的历史结果只供参考，不自动计入新榜。榜单使用公开 dev，成绩均为自报，不能当成官方隐藏测试成绩。
+在自己的服务器运行模型，向团队仓库提交加密预测。GitHub Actions 统一计算成绩。维护者手动合并后，网页与 Markdown 榜自动更新。网页可以切换个人最佳、搜索方法、按指标排序、查看逐域差异和导出 CSV。首次发布前线上链接可能暂时不可用。
 
-| 我要做什么 | 从最新 main 新建分支 | PR 里放什么 |
+| 步骤 | 成员操作 | 产生的文件 |
 | --- | --- | --- |
-| 提交成绩 | `score/用户名-实验名` | 只新增 `leaderboard/submissions/用户名/实验名.json` |
-| 分享方法 | `method/用户名-方法名` | 实现、可公开的配置、测试和复现说明 |
+| 开发 | 在方法分支训练、推理并保存代码提交号 | 服务器上的 11 个 TREC 文件 |
+| 提交 | 从最新 main 开成绩分支，运行提交脚本 | Release 上的密文和 PR 中的一份清单 |
+| 预览 | 查看 Actions → Central Dev → Summary | 11 域宏平均，dev-results 中含网页与分域成绩 |
+| 上榜 | 维护者核对结果并手动合并 | main 触发复算，自动发布到 Pages 与 leaderboard 分支 |
 
-两类 PR 可独立审核。调参时保留本地记录，选出想展示的实验再上榜。不要提交语料、标签、原始排名、模型、主机信息、密钥或个人路径。仓库公开，提交前检查文件和提交历史。
+### 1. 先准备数据和环境
 
-### 1. 在自己的实验服务器准备数据
-
-以下命令从团队仓库根目录运行，示例使用有仓库写权限的成员账号。第一次先克隆仓库，后续从更新 main 开始。评分只需 Python 3.12、uv 和 CPU。训练与推理环境由成员自己配置。
+需要团队仓库写权限、Git、Python 3.12、uv、GitHub CLI（gh）。第一次先克隆团队仓库，设置本人的 Git 提交身份。从仓库根目录运行下列命令，下载只在实验服务器进行。个人不需要 workflow 权限。请勿在不受信任或共享账号的机器保存 GitHub 凭据。
 
 ```bash
 git switch main
@@ -33,62 +34,78 @@ git pull --ff-only origin main
 python3 src/data/track2.py --split train
 ```
 
-在 train 内按完整对话划分训练和验证，选好方法后固定代码、配置和种子。确认 GPU 授权及可用性，按机器设置 CUDA_VISIBLE_DEVICES。只使用当前查询、允许的历史和官方语料，禁止用当前答案、相关文档标签或文档 ID 规律预测。固定方案后准备 dev。下面的仓库配置用于下载器核对域列表，不能代替你自己的实验配置。
+先在 train 内按完整对话划分训练与验证，固定方法、配置和种子后再准备 dev。下载参数中的冻结文件用于核对领域列表，实验配置另存。已有对应版本的数据可跳过下载。
 
 ```bash
 python3 src/data/track2.py --split dev --freeze configs/frozen_selective.json
 ```
 
-默认目录为 `~/datasets/reteco/track2_recor`。已有数据可跳过下载，在评分命令加 `--data /path/to/track2_recor`。程序按[文件清单](configs/dev_manifest.json)核对 11 域的语料、查询、qrels。版本不符时请在新目录准备固定版本，避免覆盖已有实验。
+默认数据目录为 `~/datasets/reteco/track2_recor`。各服务器独立设置 GPU 和环境，使用前核对 nvidia-smi 与授权卡号。预测只用当前问题、允许的历史和官方语料，禁止使用当前答案、标签和文档 ID 规律。公开 dev 用于探索性比较，中央复算不能阻止针对公开标签调参。
 
-### 2. 运行算法，导出预测
+### 2. 运行自己的算法
 
-在方法分支提交实际运行的代码，保存完整提交号。运行自己的算法，导出到忽略目录，例如 `runs/maxp-v1/biology.trec`、`runs/maxp-v1/drones.trec`，其余域名见清单。每个域一个文件，每轮恰好 100 个不同的本域文档。下面仅示意前两行。
+方法代码在独立分支提交，记录真实运行版本。下例使用实验名 `bge-v1`，把配置复制到忽略的 `runs/bge-v1/config.json`，预测放在同目录，每域一个 `<domain>.trec`，例如 `biology.trec`、`drones.trec`。域名及数据版本见[清单](configs/dev_manifest.json)。
 
 ```text
-ex_3025_turn_1 Q0 doc_123 1 100 maxp
-ex_3025_turn_1 Q0 doc_456 2 99 maxp
+ex_3025_turn_1 Q0 doc_123 1 100 bge
+ex_3025_turn_1 Q0 doc_456 2 99 bge
 ```
 
-六列依次为查询 ID、Q0、文档 ID、名次、分数、方法标识。每轮从 1 连续排到 100，分数有限且严格递减。遇到同分先确定顺序，再用 `101 - rank` 编码。可复用 [write_run](src/common/base.py)。保留原始预测和配置供复核。
+以上只示意前两行。六列依次为查询 ID、Q0、文档 ID、名次、分数、方法标识。每轮恰好 100 个不同的本域文档，名次连续，分数有限且严格递减。先确定同分顺序再用 `101-rank` 编码，参见 [write_run](src/common/base.py)。保留原始文件供复核。
 
-### 3. 在干净的成绩分支评分
+### 3. 提交预测，一次一个实验
 
-以下示例假设仍在刚完成实验的方法提交上，工作区已干净，预测和实验配置保存在忽略的 runs 目录。将示例账号、实验名、配置、硬件和种子改成实际值。若从别处运行实验，直接填写当时的完整 40 位代码提交号。
+使用本人账号在可信环境完成 `gh auth login`，确认 `gh auth status` 和 Git 推送都正常。若实验服务器不适合登录，可在那里运行 `submit_dev.py` 而不加 `--upload`，只把密文和清单送到可信设备，按下方手动步骤提交。
+
+下面假设当前 HEAD 是实际实验版本，工作树干净，origin 是团队仓库。切换分支前确保预测与配置位于忽略的 runs 目录。实验名使用小写字母、数字、短横线，不能复用已有编号。
 
 ```bash
-AUTHOR=alice
-EXP=maxp-v1
 CODE_SHA=$(git rev-parse HEAD)
+AUTHOR=$(gh api user --jq .login | tr '[:upper:]' '[:lower:]')
+EXP=bge-v1
 git fetch origin main
 git switch --no-track -c "score/$AUTHOR-$EXP" origin/main
-uv run --no-project --python 3.12 --with pytrec-eval-terrier==0.5.11 \
-  python src/evaluation/score_dev.py \
-  --runs "runs/$EXP" --config "runs/$EXP/config.json" --commit "$CODE_SHA" \
-  --author "$AUTHOR" --experiment "$EXP" --method "DIVER + MaxP" \
-  --hardware "2x RTX 4090" --seed 42
-python3.12 src/evaluation/leaderboard.py
+bash scripts/submit.sh "$EXP" --runs "runs/$EXP" --config "runs/$EXP/config.json" \
+  --commit "$CODE_SHA" --method "BGE reranker" --hardware "RTX 3090" --seed 42
 ```
 
-账号用本人 GitHub 用户名小写，实验名用小写字母、数字和短横线。相同路径不会覆盖。评分程序检查全部话题和文档，按语料过滤 qrels，用 pytrec_eval 先求域内均值，再等权平均 11 域。按未舍入的 nDCG@10 降序排名，同分并列。Recall@100、MRR@100 和硬件供参考。配置与预测只记录哈希，复查时需保留原文件。
+脚本会加密、上传、提交一份清单、推送成绩分支并创建 PR。不要手填分数。实验名、账号、硬件、种子、方法、代码版本、配置和密文摘要会公开，请勿填写个人路径、主机名、密码或令牌。
 
-### 4. 提交成绩 PR
+<details><summary>分机提交或中途失败怎么办？</summary>
+
+在实验服务器使用同一版本的团队代码，按实际情况替换变量与参数。
 
 ```bash
-git add "leaderboard/submissions/$AUTHOR/$EXP.json"
-git diff --cached
-git commit -m "Dev score $AUTHOR $EXP"
-git push -u origin "score/$AUTHOR-$EXP"
+uv run --no-project --python 3.12 --with pynacl==1.6.2 python src/evaluation/submit_dev.py \
+  --author "$AUTHOR" --experiment "$EXP" --runs "runs/$EXP" --config "runs/$EXP/config.json" \
+  --commit "$CODE_SHA" --method "BGE reranker" --hardware "RTX 3090" --seed 42
 ```
 
-在 GitHub 点击 **Compare & pull request**，目标选 main。写明方法、实验代码链接、与基线相比改了什么、是否参考过 dev。进入 **Files changed** 确认只有一个新增 JSON。在 **Checks → Dev leaderboard → review** 查看检查，打开 Actions 本次运行的 Summary 预览排名。失败时在原 PR 分支修正并 push，无需另开 PR。若需重新生成，先把本分支尚未合并的 JSON 移出提交目录。
+在可信设备的成绩分支放入输出的两个文件，保持相对路径。只执行尚未成功的步骤，已上传的密文不要覆盖。
 
-### 5. 审核、合并和更新
+```bash
+FILE="submissions/$AUTHOR/$EXP.json"
+SHA=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["bundle_sha256"])' "$FILE")
+gh release upload dev-inbox-v2 "runs/inbox/$SHA.sealed"
+git add -- "$FILE"
+git diff --cached
+git commit -m "Dev predictions $AUTHOR/$EXP"
+git push -u origin HEAD
+gh pr create --base main --title "Dev $AUTHOR/$EXP" --body "请核对中央复算结果"
+```
 
-- **维护者**核对 PR 作者、代码版本、方法说明和异常分数。检查项包括单文件新增、目录归属、数据版本声明、11 域、总计 858 轮、数值范围和三个宏平均。GitHub 无法仅凭 JSON 证实原始预测、配置或硬件，必要时请成员现场复算。
-- **手动合并**检查通过的 PR。合并后 Actions 从 main 的全部成绩重建榜单，只向 leaderboard 分支发布生成的 README。无需自行修改榜单。发布失败时查看 Actions 日志，确认允许工作流写入该分支，再从 main 重跑工作流。
-- **更正历史成绩**请联系维护者单独处理。普通成绩 PR 禁止覆盖或删除已合并记录。仓库未强制启用分支保护，维护者应拒绝未通过检查的合并。
-- **代码 PR** 从最新 main 新建方法分支，或继续原方法分支。只提交代码、配置、测试和复现说明，关联成绩 PR。不要从成绩分支继续写方法。无写权限的成员可在 fork 推送分支，向团队仓库 main 发 PR，作者目录规则相同。
+如果预测有误，先移走本 PR 中尚未合并的清单，修复后重新打包上传，用新清单替换原文件并推送到同一分支。不要修改旧的已合并记录。代码 PR 从方法分支单独提交，附复现命令、配置和成绩 PR 链接。
+
+</details>
+
+### 4. 查看成绩与审核
+
+- 打开 [Actions](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/actions) 中对应的 **Central Dev** 运行，核对最新提交的检查和 Summary。普通 Dev tests 通过只代表基础测试成功。未出现中央复算、复算失败或提交混入代码时，请勿合并。
+- 评分读取固定版本语料内的 qrels，以 pytrec_eval 计算各轮分数，先取域内均值，再等权平均 11 域。按未舍入的 nDCG@10 降序排名，同分并列。Recall@100、MRR@100 为辅助指标。硬件、种子和配置由成员声明。
+- 维护者检查提交人与清单目录、实验说明、代码版本和结果后手动合并。等待 main 的 score、publish、pages 成功再刷新排行榜。原 [v1 自报记录](leaderboard/submissions/) 单独保留。历史 N01 等实验在新榜使用原始排名重新计算。
+- 评分在团队仓库标准 Linux Runner 上执行。密文通过公开的 dev-inbox-v2 预发布暂存，私钥只放在受保护的 dev-scoring 环境中。请勿直接上传原始 TREC。只允许可信维护者修改评分逻辑、工作流和环境策略。普通代码 PR 无需读取私钥。
+- 评分器只从成绩 PR 读取一份 JSON，不执行其分支代码。原始预测最多 32 MiB，压缩加密后最多 8 MiB。合并后由 leaderboard 分支保存带 HMAC 的 verified.json。旧记录和签名核验一致时复用该次中央结果。密文暂不自动删除，避免影响失败重试和重建。请在服务器保留原预测，密钥丢失时需重新提交。
+- 新仓库部署需重新配对公钥与私钥、创建 dev-inbox-v2 预发布、将 Pages 来源设为 GitHub Actions，并限制 dev-scoring 和 github-pages 环境仅允许 main。不要复制现有私钥。
 
 ## 展示与分工
 
@@ -109,7 +126,7 @@ git push -u origin "score/$AUTHOR-$EXP"
 ```
 ├── README.md
 ├── configs/               固定参数与冻结配置（JSON，入库）
-├── scripts/               14 个 shell 入口
+├── scripts/               15 个 shell 入口
 ├── src/                   Python 实现，按职能分类
 │   ├── common/            数据边界、指纹、BM25、run 读写；同预算选择
 │   ├── data/              服务器取数、取模型
@@ -155,7 +172,7 @@ git push -u origin "score/$AUTHOR-$EXP"
 安装 uv 后，从仓库根目录运行下面的合成测试，无需 GPU、语料或模型。
 
 ```bash
-uv run --no-project --python 3.12 --with scikit-learn==1.5.1 --with numpy==1.26.4 --with scipy==1.13.1 --with pytrec-eval-terrier python -m unittest discover -s tests
+uv run --no-project --python 3.12 --with scikit-learn==1.5.1 --with numpy==1.26.4 --with scipy==1.13.1 --with pytrec-eval-terrier==0.5.11 --with pynacl==1.6.2 python -m unittest discover -s tests
 ```
 
 ## 复跑
