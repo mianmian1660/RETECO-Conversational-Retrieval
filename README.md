@@ -100,7 +100,7 @@ gh pr create --base main --title "Dev $AUTHOR/$EXP" --body "请核对中央复�
 
 ### 4. 查看成绩与审核
 
-- 打开 [Actions](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/actions) 中对应的 **Central Dev** 运行，核对最新提交的检查和 Summary。普通 Dev tests 通过只代表基础测试成功。未出现中央复算、复算失败或提交混入代码时，请勿合并。
+- 成绩分支名必须以 `score/` 开头。Dev tests 成功后由 main 上的工作流触发评分。打开 [Actions](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/actions) 中对应的 **Central Dev** 运行，在 Summary 核对 PR 编号与最新提交号。普通 Dev tests 通过只代表基础测试成功。未出现中央复算、复算失败或提交混入代码时，请勿合并。
 - 评分读取固定版本语料内的 qrels，以 pytrec_eval 计算各轮分数，先取域内均值，再等权平均 11 域。按未舍入的 nDCG@10 降序排名，同分并列。Recall@100、MRR@100 为辅助指标。硬件、种子和配置由成员声明。
 - 维护者检查提交人与清单目录、实验说明、代码版本和结果后手动合并。等待 main 的 score、publish、pages 成功再刷新排行榜。原 [v1 自报记录](leaderboard/submissions/) 单独保留。历史 N01 等实验在新榜使用原始排名重新计算。
 - 评分在团队仓库标准 Linux Runner 上执行。密文通过公开的 dev-inbox-v2 预发布暂存，私钥只放在受保护的 dev-scoring 环境中。请勿直接上传原始 TREC。只允许可信维护者修改评分逻辑、工作流和环境策略。普通代码 PR 无需读取私钥。
