@@ -29,6 +29,11 @@ def validate(record):
         'protocol', 'revision', 'author', 'experiment', 'method', 'commit',
         'config_sha256', 'run_sha256', 'seed', 'hardware', 'domains', 'macro'
     }, '成绩字段不完整或带有额外信息')
+    validate_metadata(record)
+    return validate_metrics(record)
+
+
+def validate_metadata(record):
     require(record['protocol'] == PROTOCOL and record['revision'] == MANIFEST['revision'],
             '协议或数据版本错误')
     for key, pattern in {
@@ -42,6 +47,9 @@ def validate(record):
         require(isinstance(record[key], str) and re.fullmatch(pattern, record[key]),
                 f'{key} 格式错误')
     require(type(record['seed']) is int and 0 <= record['seed'] < 2**32, 'seed 错误')
+
+
+def validate_metrics(record):
     domains = record['domains']
     require(isinstance(domains, dict) and set(domains) == set(DOMAINS), '必须覆盖全部 11 域')
     for domain, row in [*domains.items(), ('macro', record['macro'])]:
