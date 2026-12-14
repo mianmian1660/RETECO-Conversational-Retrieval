@@ -195,7 +195,7 @@
     tr:last-child td {
       border-bottom: 0;
     }
-    tbody tr:first-child {
+    tbody tr.winner {
       background: #f2f7ff;
     }
     td.best {
@@ -360,6 +360,150 @@
         padding: 7px 11px;
       }
     }
+    .podium {
+      display: grid;
+      grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 34px;
+    }
+    .podium[hidden] {
+      display: none;
+    }
+    .champ {
+      background: #103470;
+      color: white;
+      padding: 26px 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      overflow-wrap: anywhere;
+    }
+    .champ header {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-height: 0;
+      color: #ffdb7b;
+      justify-content: flex-start;
+      font-weight: 750;
+      gap: 9px;
+    }
+    #winners {
+      margin: 14px 0;
+      max-height: 200px;
+      overflow: auto;
+    }
+    #winners b {
+      display: block;
+      font-size: 25px;
+      line-height: 1.3;
+    }
+    #winners div {
+      color: #c8ddff;
+      margin-top: 3px;
+    }
+    #winners div:not(:last-child) {
+      margin-bottom: 12px;
+    }
+    #topscore {
+      font-size: 40px;
+      font-weight: 750;
+      letter-spacing: -1px;
+      margin-right: 10px;
+      line-height: 1.3;
+    }
+    #margin {
+      margin-top: 9px;
+      font-size: 14px;
+      color: #ffdf93;
+    }
+    .plot {
+      padding: 22px 26px;
+      align-self: center;
+    }
+    .plot h2 {
+      font-size: 18px;
+    }
+    .plot .row {
+      gap: 6px;
+    }
+    #bars {
+      margin-top: 13px;
+      max-height: 268px;
+      overflow: auto;
+    }
+    .entry {
+      display: grid;
+      grid-template-columns: 26px minmax(96px, 32%) 1fr 78px;
+      align-items: center;
+      text-align: left;
+      width: 100%;
+      gap: 8px;
+      padding: 6px 0;
+      font-size: 14px;
+    }
+    .entry span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .entry small {
+      font-weight: 400;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .entry em {
+      font-style: normal;
+      color: var(--quiet);
+      font-size: 13px;
+    }
+    .entry i {
+      background: #ecf1f7;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .entry i b {
+      display: block;
+      height: 13px;
+      background: #89a9d6;
+    }
+    .entry.lead i b {
+      background: #1554cf;
+    }
+    .entry.lead,
+    .entry.lead em {
+      color: var(--blue);
+      font-weight: 800;
+    }
+    .entry strong {
+      text-align: right;
+    }
+    .entry:hover {
+      background: var(--ice);
+    }
+    .winner td:first-child {
+      color: var(--blue);
+      border-left: 4px solid var(--blue);
+    }
+    @media (max-width: 900px) {
+      .podium {
+        grid-template-columns: 1fr;
+      }
+      .champ,
+      .plot {
+        padding: 18px;
+      }
+      .entry {
+        grid-template-columns: 20px minmax(80px, 34%) 1fr 63px;
+        gap: 5px;
+        font-size: 13px;
+      }
+      #topscore {
+        font-size: 34px;
+      }
+    }
   </style>
   <header>
     <div class="mark">
@@ -377,6 +521,40 @@
     <section class="intro">
       <h1>对话检索排行榜</h1>
       <p><b>Track 2a · Dev</b>　11 个领域 · 858 轮查询 · 每轮 Top 100</p>
+    </section>
+    <section id="podium" class="podium" hidden aria-label="全榜领先方法">
+      <div class="champ">
+        <header>
+          <svg
+            width="25"
+            height="25"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2c0 5 2 6 5 6M18 5h4c0 5-2 6-5 6M12 14v5M8 21h8M10 19h4"
+            /></svg
+          ><span id="title"></span>
+        </header>
+        <div id="winners"></div>
+        <div><span id="topscore"></span> nDCG@10</div>
+        <div id="margin"></div>
+      </div>
+      <div class="plot">
+        <div class="row">
+          <h2>总分对比</h2>
+          <small id="participants"></small>
+        </div>
+        <div id="bars"></div>
+        <p class="sub">
+          条形从 0 起，满条为全榜最高分。点击任一方法，与榜首逐域对比。
+        </p>
+      </div>
     </section>
     <section>
       <div class="row">
@@ -480,6 +658,60 @@
       fmt = (x) => x.toFixed(5),
       diff = (x) => (x > 0 ? "+" : "") + fmt(x);
     scores.sort((x, y) => val(y, 0) - val(x, 0));
+    const rank = new Map();
+    scores.forEach((r, i) => {
+      if (!rank.has(val(r, 0))) rank.set(val(r, 0), i + 1);
+    });
+    function overview() {
+      if (!scores.length) return;
+      $("podium").hidden = false;
+      const best = val(scores[0], 0);
+      const leaders = scores.filter((r) => val(r, 0) === best);
+      $("title").textContent =
+        leaders.length === 1
+          ? "全榜第一"
+          : "并列第一 · " + leaders.length + " 次提交";
+      $("winners").innerHTML = leaders
+        .map((r) => `<b>${r.method}</b><div>@${r.author}</div>`)
+        .join("");
+      $("topscore").textContent = best.toFixed(6);
+      const gap =
+        leaders.length < scores.length
+          ? best - val(scores[leaders.length], 0)
+          : 0;
+      $("margin").textContent = gap
+        ? (leaders.length === 1 ? "领先第二名 " : "领先下一名 ") +
+          (gap < 1e-6 ? "< 0.000001" : gap.toFixed(6))
+        : scores.length === 1
+          ? "目前仅一份成绩"
+          : "全部提交同分";
+      $("participants").textContent =
+        new Set(scores.map((r) => r.author)).size +
+        " 位成员 · " +
+        scores.length +
+        " 次提交";
+      $("bars").innerHTML = scores
+        .map((r, i) => {
+          const n = rank.get(val(r, 0));
+          return `<button class="entry ${n === 1 ? "lead" : ""}" data-index="${i}" title="${r.method} · ${r.experiment} · @${r.author}"><em>#${n}</em><span>${r.method}<small>@${r.author}</small></span><i><b style="width:${best ? (val(r, 0) / best) * 100 : 0}%"></b></i><strong>${val(r, 0).toFixed(6)}</strong></button>`;
+        })
+        .join("");
+      if (scores.length === 1) {
+        $("bars").nextElementSibling.textContent =
+          "下一份成绩通过后可逐域对比。";
+        $("bars").querySelector("button").disabled = true;
+      }
+      $("bars").onclick = (e) => {
+        const item = e.target.closest("button");
+        if (!item) return;
+        $("a").selectedIndex = 0;
+        $("b").selectedIndex = Number(item.dataset.index) || 1;
+        $("metric").selectedIndex = 0;
+        compare();
+        $("compare").scrollIntoView({ block: "start" });
+      };
+    }
+    overview();
     let sort = 0,
       dir = -1,
       visible = [];
@@ -508,7 +740,7 @@
         visible
           .map(
             (r, i) =>
-              `<tr><td>${scores.findIndex((x) => val(x, 0) === val(r, 0)) + 1}</td><td><strong>${r.method}</strong><small>${r.author}</small></td><td class="best">${fmt(val(r, 0))}<span class="bar"><i style="width:${val(r, 0) * 100}%"></i></span></td><td>${fmt(val(r, 1))}</td><td>${fmt(val(r, 2))}</td><td><button data-i="${i}">${r.experiment}</button><small>${r.hardware}</small></td></tr>`,
+              `<tr class="${rank.get(val(r, 0)) === 1 ? "winner" : ""}"><td>${rank.get(val(r, 0))}</td><td><strong>${r.method}</strong><small>${r.author}</small></td><td class="best">${val(r, 0).toFixed(6)}<span class="bar"><i style="width:${val(r, 0) * 100}%"></i></span></td><td>${fmt(val(r, 1))}</td><td>${fmt(val(r, 2))}</td><td><button data-i="${i}">${r.experiment}</button><small>${r.hardware}</small></td></tr>`,
           )
           .join("") || '<tr><td colspan="6">暂无匹配成绩</td></tr>';
     }

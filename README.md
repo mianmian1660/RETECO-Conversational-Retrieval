@@ -15,7 +15,7 @@ N01 相对 DIVER 提高 **0.04638**，对话级 bootstrap 95% 区间为 [0.02650
 
 **[打开网页版排行榜](https://mianmian1660.github.io/RETECO-Conversational-Retrieval/)** · [Markdown 榜](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/tree/leaderboard) · [中央评分日志](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/actions/workflows/central.yml) · [官方数据](https://huggingface.co/datasets/DataScience-UIBK/RETECO-SemEval2027)
 
-在自己的服务器运行模型，向团队仓库提交加密预测。GitHub Actions 统一计算成绩。维护者手动合并后，网页与 Markdown 榜自动更新。网页可以切换个人最佳、搜索方法、按指标排序、查看逐域差异和导出 CSV。首次发布前线上链接可能暂时不可用。
+在自己的服务器运行模型，向团队仓库提交加密预测。GitHub Actions 统一计算成绩。维护者手动合并后，网页与 Markdown 榜自动更新。首页显示榜首方法、提交人和领先分差。点击总分图中的方法可与榜首逐域对比。网页可以切换个人最佳、搜索方法、按指标排序、查看逐域差异和导出 CSV。首次发布前线上链接可能暂时不可用。
 
 | 步骤 | 成员操作 | 产生的文件 |
 | --- | --- | --- |
