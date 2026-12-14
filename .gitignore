@@ -86,3 +86,6 @@ credentials.json
 !/docs/十五方案评测核心代码说明.md
 
 .venv-*/
+
+# 个人工作流，仅在本地使用
+/AGENTS.md
