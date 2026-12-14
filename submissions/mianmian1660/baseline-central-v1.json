@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "mianmian1660",
+  "experiment": "baseline-central-v1",
+  "method": "DIVER",
+  "hardware": "2x RTX 4090",
+  "commit": "18703c45aba04343ef6d9ea6d021582e47dfb754",
+  "seed": 42,
+  "config_sha256": "a1047b3e5bd62d891e3034b8f2249257ef5257d47072626a836caabe6048c51b",
+  "bundle_sha256": "7e982403416c202d28dbd6e88e067670d46a1908b4f9c5a8226d1b9ebbec3b93"
+}

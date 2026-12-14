@@ -1,0 +1,12 @@
+{
+  "author": "mianmian1660",
+  "experiment": "s-random-2",
+  "method": "选择性改写 随机种子 2",
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "commit": "0c6e6053b72ecffbd6efa26a9c083fafea0ce29e",
+  "config_sha256": "8c8009eccb523c370d534519dc6924fcd6d9ae6a545022aefc5b17a7bb88898b",
+  "seed": 2,
+  "hardware": "RTX 4090 server",
+  "bundle_sha256": "c3fa2f6eccd5ed4b54e6be47faaeef2a9bd706c7bfe171bd0142f57f6ef85db2"
+}

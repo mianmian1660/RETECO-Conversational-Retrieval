@@ -1,0 +1,12 @@
+{
+  "author": "mianmian1660",
+  "experiment": "n-n02-bm25-append",
+  "method": "N02 BM25 追加",
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "commit": "18703c45aba04343ef6d9ea6d021582e47dfb754",
+  "config_sha256": "a1047b3e5bd62d891e3034b8f2249257ef5257d47072626a836caabe6048c51b",
+  "seed": 42,
+  "hardware": "RTX 4090 server",
+  "bundle_sha256": "755a68571179dbe4cdf8229b05c0327a37aa0735a36e92667222634fcd822ed6"
+}

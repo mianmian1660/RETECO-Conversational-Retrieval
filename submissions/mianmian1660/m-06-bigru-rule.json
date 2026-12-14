@@ -1,0 +1,12 @@
+{
+  "author": "mianmian1660",
+  "experiment": "m-06-bigru-rule",
+  "method": "M06 BiGRU rule",
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "commit": "101d79123dbd62ea28538a26c11ec3a6588e8f9a",
+  "config_sha256": "3fdad350b802a88a46b7b6fa4998cd246c1b9bc88d750ef2882294949ff43633",
+  "seed": 42,
+  "hardware": "RTX 4090 server",
+  "bundle_sha256": "5154546631343f26647893085712543a9d41984e3d580e07b5468caee9d9c220"
+}
