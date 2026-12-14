@@ -1,0 +1,12 @@
+{
+  "author": "mianmian1660",
+  "experiment": "n-n04-zero-append",
+  "method": "N04 零样本 追加",
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "commit": "18703c45aba04343ef6d9ea6d021582e47dfb754",
+  "config_sha256": "a1047b3e5bd62d891e3034b8f2249257ef5257d47072626a836caabe6048c51b",
+  "seed": 42,
+  "hardware": "RTX 4090 server",
+  "bundle_sha256": "b947dc02936ca8fa920cc0a540307f7174a13086343d8feefb4f6fffc05bd60a"
+}
