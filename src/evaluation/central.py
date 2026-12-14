@@ -1,5 +1,6 @@
-"""只从受信任的基线运行。PR 只提供一个清单 blob，禁止检出提交方代码。"""
+"""只从受信任的基线运行。PR 仅提供清单 blob，禁止检出提交方代码。"""
 import argparse
+from functools import lru_cache
 import gzip
 import hashlib
 import hmac
@@ -29,17 +30,29 @@ def parse(raw, path, author=None):
     return meta
 
 
-def candidate(base, head, author):
+def candidates(base, head, author):
     diff = git('diff', '--name-status', '-z', '--no-renames', base+'...'+head)
-    fields = diff.split(b'\0')
-    require(len(fields) == 3 and fields[0] == b'A', '成绩 PR 只能新增一个文件')
-    path = fields[1].decode()
+    fields = diff.rstrip(b'\0').split(b'\0')
+    require(len(fields) % 2 == 0 and all(x == b'A' for x in fields[::2]), '只能新增清单')
+    paths = [p.decode() for p in fields[1::2]]
+    approved = {}
+    if len(paths) > 1:
+        # 批量迁移仅接受基线已核准的每份文件，不能由提交分支提供白名单。
+        approved = json.loads((ROOT/'configs/dev_archive.json').read_text())['files']
+        require(set(paths) == set(approved), '普通 PR 仅允许一份清单')
+    return [read_candidate(head, author, path, approved.get(path)) for path in paths]
+
+
+def read_candidate(head, author, path, expected):
     require(path.startswith('submissions/') and path.endswith('.json'), '清单路径错误')
     require(git('ls-tree', head, '--', path).startswith(b'100644 blob '), '仅接受普通文件')
     require(not (ROOT/path).exists(), '实验名已存在')
     ref = head + ':' + path
     require(int(git('cat-file', '-s', ref)) <= 4096, '清单过大')
-    return parse(git('cat-file', 'blob', ref), Path(path), author)
+    raw = git('cat-file', 'blob', ref)
+    if expected is not None:
+        require(hashlib.sha256(raw).hexdigest() == expected, '归档清单发生变化')
+    return parse(raw, Path(path), author)
 
 
 def download(url, path, limit):
@@ -73,13 +86,19 @@ def decrypt(bundle, secret):
     return data
 
 
+@lru_cache(maxsize=len(DOMAINS))
+def domain_data(cache, domain):
+    # 复用同一进程中校验过的公开输入，不缓存提交者的预测。
+    return references(cache / domain, MANIFEST['domains'][domain])
+
+
 def evaluate(meta, data, temp, cache):
     rows = {}
     h = hashlib.sha256()
     for domain in DOMAINS:
         path = temp / (domain+'.trec')
         path.write_text(data[domain], encoding='utf-8')
-        docs, qrels = references(cache / domain, MANIFEST['domains'][domain])
+        docs, qrels = domain_data(cache, domain)
         rows[domain] = score(path, docs, qrels)
         h.update(f'{domain} {digest(path)}\n'.encode())
     record = dict(meta, domains=rows, macro=macro(rows), run_sha256=h.hexdigest())
@@ -130,7 +149,7 @@ def main():
     manifests = [parse(p.read_bytes(), p.relative_to(ROOT))
                  for p in sorted((ROOT/INBOX).glob('*/*.json'))]
     if args.pr:
-        manifests.append(candidate(*args.pr))
+        manifests.extend(candidates(*args.pr))
     records = []
     if manifests:
         require(secret, '未配置评测私钥')

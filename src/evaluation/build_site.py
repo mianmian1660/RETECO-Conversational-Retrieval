@@ -16,6 +16,12 @@ def build(folder):
             meta.pop(key)
         manifest_path(meta)
         validate_metrics(row)
+    aliases = json.loads((ROOT / 'configs/dev_archive.json').read_text())['aliases']
+    for row in records:
+        if row['author'] == 'mianmian1660':
+            names = [k for k, v in aliases.items() if v == row['experiment']]
+            if names:
+                row['equivalent_experiments'] = names
     template = (ROOT / 'web/index.html').read_text()
     site = folder / 'site'
     site.mkdir(exist_ok=True)

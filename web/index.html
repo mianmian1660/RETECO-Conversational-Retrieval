@@ -147,11 +147,13 @@
       accent-color: var(--blue);
     }
     .scroll {
+      max-height: min(70vh, 680px);
       overflow: auto;
       margin-top: 18px;
       border: 1px solid var(--line);
       border-radius: 12px;
     }
+    thead th { position: sticky; top: 0; z-index: 1; }
     table {
       width: 100%;
       border-collapse: collapse;
@@ -586,7 +588,7 @@
       </div>
       <p class="sub">
         按 11 域等权平均 nDCG@10
-        排名。点击列名可排序，原名次保持不变。点击实验编号查看配置指纹。
+        排名。点击列名可排序，原名次保持不变。点击实验编号查看配置指纹及等价实验。历史实验若全部 858 轮的 Top 100 完全同序，只计一次，仍可搜索原编号。
       </p>
     </section>
     <section class="compare" id="compare">
@@ -722,7 +724,7 @@
         .filter((r) => {
           if ($("personal").checked && seen.has(r.author)) return false;
           seen.add(r.author);
-          return [r.method, r.author, r.experiment]
+          return [r.method, r.author, r.experiment, ...(r.equivalent_experiments || [])]
             .join(" ")
             .toLowerCase()
             .includes(q);
@@ -740,7 +742,7 @@
         visible
           .map(
             (r, i) =>
-              `<tr class="${rank.get(val(r, 0)) === 1 ? "winner" : ""}"><td>${rank.get(val(r, 0))}</td><td><strong>${r.method}</strong><small>${r.author}</small></td><td class="best">${val(r, 0).toFixed(6)}<span class="bar"><i style="width:${val(r, 0) * 100}%"></i></span></td><td>${fmt(val(r, 1))}</td><td>${fmt(val(r, 2))}</td><td><button data-i="${i}">${r.experiment}</button><small>${r.hardware}</small></td></tr>`,
+              `<tr class="${rank.get(val(r, 0)) === 1 ? "winner" : ""}"><td>${rank.get(val(r, 0))}</td><td><strong>${r.method}</strong><small>${r.author}</small>${r.equivalent_experiments ? "<small>另有 "+r.equivalent_experiments.length+" 组相同排名，点击实验编号查看</small>" : ""}</td><td class="best">${val(r, 0).toFixed(6)}<span class="bar"><i style="width:${val(r, 0) * 100}%"></i></span></td><td>${fmt(val(r, 1))}</td><td>${fmt(val(r, 2))}</td><td><button data-i="${i}">${r.experiment}</button><small>${r.hardware}</small></td></tr>`,
           )
           .join("") || '<tr><td colspan="6">暂无匹配成绩</td></tr>';
     }
