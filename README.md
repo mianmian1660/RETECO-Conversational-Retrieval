@@ -69,7 +69,7 @@ bash scripts/submit.sh "$EXP" --runs "runs/$EXP" --config "runs/$EXP/config.json
   --commit "$CODE_SHA" --method "BGE reranker" --hardware "RTX 3090" --seed 42
 ```
 
-脚本会加密、上传、提交一份清单、推送成绩分支并创建 PR。不要手填分数。实验名、账号、硬件、种子、方法、代码版本、配置和密文摘要会公开，请勿填写个人路径、主机名、密码或令牌。
+脚本会加密、上传、提交一份清单、推送成绩分支并创建 PR。不要手填分数。请在 `--method` 中写明模型和做法，例如 `BGE reranker` 可以写成 `BGE 重排 BM25 候选文档`，把内部编号留给实验名。历史实验的[展示名](configs/dev_method_names.json)按成员及实验编号匹配，不改变原成绩。实验名、账号、硬件、种子、方法、代码版本、配置和密文摘要会公开，请勿填写个人路径、主机名、密码或令牌。
 
 <details><summary>分机提交或中途失败怎么办？</summary>
 

@@ -20,6 +20,19 @@ def sample():
 
 
 class TestDevBoard(unittest.TestCase):
+    def test_display_names_are_scoped_to_member_and_experiment(self):
+        record = dict(sample(), author='mianmian1660', experiment='n01-central-v1',
+                      method='DIVER + MaxP')
+        self.assertIn('全文分块', board.display_name(record))
+        self.assertEqual(record['method'], 'DIVER + MaxP')
+        self.assertEqual(board.display_name(dict(record, author='alice')), record['method'])
+        self.assertEqual(board.display_name(dict(record, experiment='another')), record['method'])
+        names = board.METHOD_NAMES['mianmian1660']
+        self.assertEqual(len(names), len(set(names.values())))
+        for experiment in names:
+            title = board.display_name(dict(record, experiment=experiment))
+            self.assertNotRegex(title, r'\b[MN]\d{2}\b')
+
     def test_scores(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

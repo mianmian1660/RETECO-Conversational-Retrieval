@@ -100,6 +100,17 @@ def check_changes(changes, author):
             '成绩目录必须使用 PR 作者的小写 GitHub 用户名')
 
 
+METHOD_NAMES = json.loads((ROOT / 'configs/dev_method_names.json').read_text())
+
+
+def display_name(record):
+    """只替换历史实验的展示名，保留签名记录及其他成员提交的原名。"""
+    name = METHOD_NAMES.get(record['author'], {}).get(record['experiment'], record['method'])
+    require(re.fullmatch(r'[a-zA-Z0-9一-鿿][a-zA-Z0-9一-鿿 .+()_（）·-]{0,99}', name),
+            '方法展示名含特殊字符')
+    return name
+
+
 def render(records, central=False):
     lines = ['# RETECO 2a · Dev 排行榜', '',
              '11 域等权 · 858 轮 · Top 100 · GitHub Actions 中央复算。' if central else '11 域等权 · 858 轮 · Top 100 · 成绩由成员自报，未集中复算。', '',
@@ -114,7 +125,7 @@ def render(records, central=False):
             rank, previous = index, scores[METRICS[0]]
         values = ' | '.join(f'{scores[k]:.6f}' for k in METRICS)
         lines.append(f"| {rank} | {record['author']} | {record['experiment']} | "
-                     f"{record['method']} | {values} | {record['hardware']} |")
+                     f"{display_name(record)} | {values} | {record['hardware']} |")
     if not records:
         lines.extend(['', '暂无成绩。第一份成绩 PR 合并后将在这里显示。'])
     return '\n'.join(lines) + '\n'
