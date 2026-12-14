@@ -1,0 +1,60 @@
+{
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "domains": {
+    "biology": {
+      "benchmark_dev.json": "a0bc7a2d1fa3bfb23a6379715422e461f94e2acc",
+      "documents.jsonl": "6c57f950e804ee13ca89475fffe35966808ddf7450836e7f7125ad9a3776c9d6",
+      "qrels_dev.txt": "08603983b17a366d9fb08d8d0eed68b24e24b37d"
+    },
+    "drones": {
+      "benchmark_dev.json": "6f03a54170981acfe2ac8765247227831a884215",
+      "documents.jsonl": "4aacf077cf9f2ec550df30340dbd398abd7e0e90982b80b0d4414cd22b320aed",
+      "qrels_dev.txt": "02fe9623413eca30c7ae19a497c83c291ba39da3"
+    },
+    "earth_science": {
+      "benchmark_dev.json": "ae00df98aa8fcd4403bc4c074c45def50ec60048",
+      "documents.jsonl": "7c1a8920045c7680ba315a8708d40e01ac39fcbc64f97ffbe62156deb2cbb23b",
+      "qrels_dev.txt": "8120784aa05aca88b7690d1c6f71e88ebf691e38"
+    },
+    "economics": {
+      "benchmark_dev.json": "96e592ad549cca0e8a21b0ebd7dc9966ba1d0fc3",
+      "documents.jsonl": "4f218ae61e65567d8fb739a2551ce0bbfddb07a85d59472d0a8de1b8fac6f5e1",
+      "qrels_dev.txt": "2bef0c908d2208ace9abe2f02d3046e1d64a69f8"
+    },
+    "hardware": {
+      "benchmark_dev.json": "4bd05c71a79eaa3479290189acedad40c8b3c6ec",
+      "documents.jsonl": "b7be030e2f0475ffa40cf59943a49a9aa6978b1415cf721aa664391c2171bbc5",
+      "qrels_dev.txt": "4da58d20bcb12f05a36235173de9c2a0d6fd7fa9"
+    },
+    "law": {
+      "benchmark_dev.json": "1a60e07562116237f7a2627104d274d065dd16cb",
+      "documents.jsonl": "7fe99a05101b130ccbd66bb43a3dad75c03a0dde4df9c1fd7fcee40728cbaa0b",
+      "qrels_dev.txt": "e58d8329843ac7f5a03697f42f73a4cc96b21276"
+    },
+    "medicalsciences": {
+      "benchmark_dev.json": "c2428c792348527035a8a4c927c0ad7e4027d60c",
+      "documents.jsonl": "c7b186b00ba3bcec573fc0e5dcc2974179558e885fa42c0fecd5576b471e26dc",
+      "qrels_dev.txt": "d0c698cb50db9ed231b13047d2d0b35eed03daba"
+    },
+    "politics": {
+      "benchmark_dev.json": "3401f5e1a7fd7ca630ffac792cdf5a714ce209a6",
+      "documents.jsonl": "43116632dd6d9bc971e97d536075468cdfec609d1fd9c56287986ee404ca3643",
+      "qrels_dev.txt": "03d6069db1b46c09ef62ea5bf2f0dfd86ad76a2f"
+    },
+    "psychology": {
+      "benchmark_dev.json": "c63d360d02edab5ff018378ba6bbc97fdcbc5fab",
+      "documents.jsonl": "6bb755d654b9dde9e9c026c0f4fa37091d29fa6b25b0cf8a44bba7ae48372c7d",
+      "qrels_dev.txt": "8bb50bf5d86d2cb4ca5c3da6d7c9752928a3c3d9"
+    },
+    "robotics": {
+      "benchmark_dev.json": "bcd51366fd2f0a4fcfafb0c8426d8921bc0f5c12",
+      "documents.jsonl": "18d9700bd84bc387cc46fef1470eff30c132a12462408730fac6efa8dad8c07f",
+      "qrels_dev.txt": "2733efdc5883dc1913ffc928ea3a72cbc20aa877"
+    },
+    "sustainable_living": {
+      "benchmark_dev.json": "271dfad2734818dcc7559179620315b7c0dc18e4",
+      "documents.jsonl": "dfd21728dcf1b21634a66db49ba9f5aedd2b11b6ffbf18aea5ac4b35faf59839",
+      "qrels_dev.txt": "b28e4214f85bf5818abb09d9cd4b533bb322598f"
+    }
+  }
+}
