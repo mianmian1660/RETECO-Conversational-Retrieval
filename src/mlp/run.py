@@ -171,6 +171,8 @@ def train_single(
     device_str: str = 'auto',
     refit: bool = False,
     export_split: str = None,
+    hard_gate: bool = False,
+    add_gate_context: bool = False,
 ):
     device = resolve_device(device_str)
     seed_all(seed)
@@ -179,11 +181,13 @@ def train_single(
     train_ds = load_split_dataset(
         root, domains, train_split,
         feature_set=feature_set, norm=norm, add_gap_to_max=add_gap,
+        add_gate_context=add_gate_context,
     )
     valid_ds = None if refit else load_split_dataset(
         root, domains, 'valid',
         feature_set=feature_set, norm=norm, add_gap_to_max=add_gap,
         global_stats=train_ds['global_stats'],
+        add_gate_context=add_gate_context,
     )
 
     feature_names = train_ds['feature_names']
@@ -196,6 +200,7 @@ def train_single(
         dropout=dropout,
         residual=residual,
         learn_anchor_scale=learn_scale,
+        hard_gate=hard_gate,
     ).to(device)
 
     xs, anchors, labels = concat_tensors(train_ds)
@@ -263,6 +268,7 @@ def train_single(
                 'name': name, 'arch': arch, 'feature_set': feature_set, 'norm': norm,
                 'add_gap': add_gap, 'loss': loss_name, 'temperature': temperature,
                 'residual': residual, 'learn_scale': learn_scale,
+                'hard_gate': hard_gate, 'add_gate_context': add_gate_context,
                 'hidden_dims': list(hidden_dims), 'dropout': dropout,
                 'lr': lr, 'weight_decay': weight_decay, 'batch_size': batch_size,
                 'epochs': best_epoch, 'max_epochs': epochs, 'seed': seed,
@@ -286,6 +292,8 @@ def train_single(
         'add_gap': add_gap,
         'loss': loss_name,
         'residual': residual,
+        'hard_gate': hard_gate,
+        'add_gate_context': add_gate_context,
         'best_epoch': best_epoch,
         'epoch0_valid_ndcg10': history[0]['valid_macro_ndcg10'] if valid_ds is not None else None,
         'best_valid_ndcg10': best_ndcg if valid_ds is not None else None,
@@ -300,6 +308,7 @@ def train_single(
         root, domains, target_split,
         feature_set=feature_set, norm=norm, add_gap_to_max=add_gap,
         global_stats=train_ds['global_stats'],
+        add_gate_context=add_gate_context,
     )
     run_method = name if (seed == 42 or not refit) else f'{name}_s{seed}'
     predict_and_export(model, export_ds, root, target_split, run_method, device, export_gates=(arch == 'gated'))
@@ -329,6 +338,9 @@ ABLATION_PRESETS = [
     {'name': '03_mlp_v2_full', 'arch': 'mlp', 'feature_set': 'dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
     {'name': '03_mlp_v2_gated_lex', 'arch': 'gated', 'feature_set': 'dual_lex', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
     {'name': '03_mlp_v2_gated_full', 'arch': 'gated', 'feature_set': 'dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
+    # --- #6 Hard-masked no-history gate + b0_b1_top10_overlap context ---
+    {'name': '03_mlp_v2_hardgate_lex', 'arch': 'gated', 'feature_set': 'dual_lex', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True, 'hard_gate': True, 'add_gate_context': True},
+    {'name': '03_mlp_v2_hardgate_full', 'arch': 'gated', 'feature_set': 'dual', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True, 'hard_gate': True, 'add_gate_context': True},
     # --- Controlled Concat baselines (v2 pure lexical vs v2 + semantic) ---
     {'name': '03_mlp_v2_concat_lex', 'arch': 'mlp', 'feature_set': 'concat', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
     {'name': '03_mlp_v2_concat_full', 'arch': 'mlp', 'feature_set': 'concat_sem', 'norm': 'query', 'add_gap': True, 'loss_name': 'listwise', 'residual': True},
@@ -361,6 +373,8 @@ def parse_args():
     p_train.add_argument('--no-gap', action='store_true')
     p_train.add_argument('--loss', choices=['listwise', 'pairwise', 'bce'], default='listwise')
     p_train.add_argument('--no-residual', action='store_true')
+    p_train.add_argument('--hard-gate', action='store_true')
+    p_train.add_argument('--gate-context', action='store_true')
 
     p_ab = sub.add_parser('ablation', help='Run the full controlled ablation suite on valid')
     add_common(p_ab)
@@ -375,6 +389,8 @@ def parse_args():
     p_refit.add_argument('--no-gap', action='store_true')
     p_refit.add_argument('--loss', choices=['listwise', 'pairwise', 'bce'], default='listwise')
     p_refit.add_argument('--no-residual', action='store_true')
+    p_refit.add_argument('--hard-gate', action='store_true')
+    p_refit.add_argument('--gate-context', action='store_true')
     p_refit.add_argument('--seeds', type=int, nargs='+', default=[42, 43, 44])
     p_refit.add_argument('--export-split', choices=['dev', 'train'], default='dev')
 
@@ -392,6 +408,7 @@ def main():
             dropout=args.dropout, lr=args.lr, weight_decay=args.weight_decay,
             batch_size=args.batch_size, epochs=args.epochs, seed=args.seed,
             device_str=args.device, refit=False,
+            hard_gate=args.hard_gate, add_gate_context=args.gate_context,
         )
     elif args.cmd == 'ablation':
         results = []
@@ -422,6 +439,7 @@ def main():
                 dropout=args.dropout, lr=args.lr, weight_decay=args.weight_decay,
                 batch_size=args.batch_size, epochs=args.epochs, seed=seed,
                 device_str=args.device, refit=True, export_split=args.export_split,
+                hard_gate=args.hard_gate, add_gate_context=args.gate_context,
             )
 
 

@@ -145,6 +145,32 @@ class MlpCoreTests(unittest.TestCase):
         self.assertEqual(max_joint_close, 1.0)
         self.assertEqual(max_joint_far, 0.0)
 
+    def test_hard_gate_completely_silences_history_branch_on_turn_zero(self):
+        rng = np.random.default_rng(99)
+        raw = rng.uniform(0.1, 5.0, size=(2, 100, len(FEATURE_NAMES))).astype(np.float32)
+        depth_idx = FEATURE_NAMES.index('depth_norm')
+        raw[0, :, depth_idx] = 0.0   # Turn 0: no history
+        raw[1, :, depth_idx] = 0.25  # Turn 2: has history
+
+        x, names, _ = transform_features(raw, FEATURE_SETS['dual'], norm='query', add_gap_to_max=True)
+        slices = branch_slices(names)
+        model = build_model(arch='gated', input_dim=len(names), slices=slices, residual=False, hard_gate=True)
+        model.eval()
+
+        # Perturb all history features arbitrarily on turn 0 -> output must be bit-identical
+        x_pert = x.copy()
+        x_pert[0, :, slices['h']] = 999.0
+
+        with torch.no_grad():
+            s1, g1 = model.forward_with_gate(torch.as_tensor(x))
+            s2, g2 = model.forward_with_gate(torch.as_tensor(x_pert))
+
+        # Turn 0 gate must be identically zero and immune to history perturbation
+        self.assertTrue(torch.all(g1[0] == 0.0))
+        self.assertTrue(torch.allclose(s1[0], s2[0], atol=0.0))
+        # Turn > 0 gate must be strictly in (0, 1)
+        self.assertTrue(torch.all((g1[1] > 0.0) & (g1[1] < 1.0)))
+
     def test_end_to_end_prepare_train_and_audit_compatibility(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

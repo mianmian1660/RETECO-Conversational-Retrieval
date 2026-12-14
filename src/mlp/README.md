@@ -23,9 +23,11 @@
 | 新 v2：拼接纯词法 MLP (`03_mlp_v2_concat_lex`) | 0.50740 | 0.82171 | 0.54086 |
 | 新 v2：分路纯词法 MLP (`03_mlp_v2_lex`) | 0.50589 | 0.82171 | 0.53649 |
 | 新 v2：门控纯词法 MLP (`03_mlp_v2_gated_lex`) | 0.50904 | 0.82171 | 0.54189 |
+| 新 v2：硬门控纯词法 MLP (`03_mlp_v2_hardgate_lex`) | 0.50796 | 0.82171 | 0.54264 |
 | 新 v2：拼接完整版 MLP (`03_mlp_v2_concat_full`) | 0.53006 | 0.82171 | 0.55729 |
 | 新 v2：门控完整版 MLP (`03_mlp_v2_gated_full`) | 0.53562 | 0.82171 | 0.56047 |
-| **新 v2：分路完整版 MLP (`03_mlp_v2_full`)** | **0.53828** | 0.82171 | **0.56243** |
+| 新 v2：分路完整版 MLP (`03_mlp_v2_full`) | 0.53828 | 0.82171 | 0.56243 |
+| **新 v2：硬门控完整版 MLP (`03_mlp_v2_hardgate_full`)** | **0.54112** | 0.82171 | **0.56433** |
 
 > 评测协议：RETECO SemEval-2027 Track 2a（revision `c21e10ba8aa60eaa201f60fc4604364469c5ec17`），11 域等权宏平均，线性 gain nDCG@10；全部运行均通过 `audit.py` 候选集合不变量检查、`pytrec_eval` 独立复核（最大误差 `< 1e-12`）与官方 `format_checker.py` 校验。
 
@@ -40,9 +42,11 @@
 | v2 拼接纯词法 MLP (`03_mlp_v2_concat_lex`) | 0.50740 | 0.50726 | 0.50347 | 0.50605 ± 0.00182 |
 | v2 分路纯词法 MLP (`03_mlp_v2_lex`) | 0.50589 | 0.50387 | 0.51337 | 0.50771 ± 0.00409 |
 | v2 门控纯词法 MLP (`03_mlp_v2_gated_lex`) | 0.50904 | 0.50292 | 0.51509 | 0.50902 ± 0.00497 |
+| v2 硬门控纯词法 MLP (`03_mlp_v2_hardgate_lex`) | 0.50796 | 0.50669 | 0.51009 | 0.50825 ± 0.00140 |
 | v2 拼接完整版 MLP (`03_mlp_v2_concat_full`) | 0.53006 | 0.52583 | 0.53256 | 0.52948 ± 0.00278 |
 | v2 分路完整版 MLP (`03_mlp_v2_full`) | 0.53828 | 0.53469 | 0.53629 | 0.53642 ± 0.00147 |
-| **v2 门控完整版 MLP (`03_mlp_v2_gated_full`)** | 0.53562 | **0.53870** | 0.53704 | **0.53712 ± 0.00126** |
+| v2 门控完整版 MLP (`03_mlp_v2_gated_full`) | 0.53562 | 0.53870 | 0.53704 | 0.53712 ± 0.00126 |
+| **v2 硬门控完整版 MLP (`03_mlp_v2_hardgate_full`)** | **0.54112** | **0.54122** | **0.54083** | **0.54106 ± 0.00017** |
 
 ## 2. 核心改进总结
 
@@ -51,9 +55,10 @@
   2. **BM25 残差锚定**（`model.py`）：`final_score = anchor_scale * anchor + delta`，最后一层全零初始化，第 0 轮严格保序等于 B1；
   3. **Query-wise 归一化**（`dataset.py`）：单查询内部 100 篇候选做 Z-score 与 `score - max_score` 榜首分差，保护轮次级上下文特征不被中心化；
   4. **分路特征与历史门控**：将“当前问题–文档”与“对话历史–文档”特征解耦建模（`ResidualMLP` / `GatedDualMLP`）。
-- **v2（输入特征升级，共 44 维）**：
+- **v2（输入特征与显式硬门控升级，共 44 维 + 2 维门控上下文）**：
   - **纯词法版（39 维，零预训练模型 · 纯 CPU）**：在 v1 28 维基础上新增 **#4 滑窗词法 MaxP**（150 词窗口、75 词步长，含同段落 `joint_maxp_cover`）与 **#5 Bigram / 跨路词距近邻**；
-  - **完整版（44 维）**：再叠加 **#7 轻量 33M 语义相似度**（`BAAI/bge-small-en-v1.5` 分块 MaxP 余弦相似度，仅编码 BM25 Top-100 唯一候选文档）。
+  - **完整版（44 维）**：再叠加 **#7 轻量 33M 语义相似度**（`BAAI/bge-small-en-v1.5` 分块 MaxP 余弦相似度，仅编码 BM25 Top-100 唯一候选文档）；
+  - **#6 无历史显式硬门控**（`--hard-gate --gate-context`）：引入 `has_history` 掩码与 `b0_b1_top10_overlap` 上下文信号，第 1 轮（T1）强制 `gate == 0` 物理关闭历史支路与交互项，使 T1 单轮 nDCG@10 从 `0.3852` 跃升至 `0.4002`（`+0.0150`），并将完整版三种子均值推至 **`0.54106 ± 0.00017`**。
 
 ## 3. 目录文件说明
 
@@ -85,12 +90,12 @@
 
 # 4) 用 valid 冻结的 epoch 在全量 train 上重拟合（3 种子）并导出 dev
 .venv-mlp/bin/python src/mlp/run.py refit \
-  --root runs/mlp-v2 --name 03_mlp_v2_full --arch mlp --feature-set dual \
-  --epochs 9 --seeds 42 43 44 --device cpu
+  --root runs/mlp-v2 --name 03_mlp_v2_hardgate_full --arch gated --feature-set dual \
+  --hard-gate --gate-context --epochs 27 --seeds 42 43 44 --device cpu
 
 # 5) 复用仓库独立审计脚本评测 dev
 .venv-mlp/bin/python src/evaluation/audit.py \
   --stage evaluate --root runs/mlp-v2 --split dev \
-  --methods b0 b1 03_mlp_v2_concat_full 03_mlp_v2_full 03_mlp_v2_gated_full \
+  --methods b0 b1 03_mlp_v2_concat_full 03_mlp_v2_full 03_mlp_v2_hardgate_full \
   --label mlp_v2_dev
 ```

@@ -81,13 +81,18 @@ class GatedDualMLP(nn.Module):
         residual: bool = True,
         learn_anchor_scale: bool = True,
         init_anchor_scale: float = 1.0,
+        hard_gate: bool = False,
     ):
         super().__init__()
         self.q_idx = list(slices['q'])
         self.h_idx = list(slices['h'])
         self.ctx_idx = list(slices['ctx'])
         self.cross_idx = list(slices['cross'])
+        self.has_history_idx = slices.get('has_history')
+        self.hard_gate = hard_gate
         assert self.q_idx and self.h_idx, 'GatedDualMLP requires both current (q) and history (h) features'
+        if hard_gate:
+            assert self.has_history_idx is not None, 'hard_gate=True requires has_history or depth_norm in features'
 
         self.residual = residual
         self.q_branch = nn.Sequential(
@@ -143,7 +148,14 @@ class GatedDualMLP(nn.Module):
         else:
             gate = torch.full((*x.shape[:-1], 1), 0.5, dtype=x.dtype, device=x.device)
 
-        parts = [hq, gate * hh, hq * hh]
+        if self.hard_gate:
+            hist_mask = (x[..., self.has_history_idx:self.has_history_idx + 1] > 0.0).to(x.dtype)
+            gate = gate * hist_mask
+            interaction = (hq * hh) * hist_mask
+        else:
+            interaction = hq * hh
+
+        parts = [hq, gate * hh, interaction]
         if self.cross_idx:
             parts.append(x[..., self.cross_idx])
         delta = self.out(self.fuse_hidden(torch.cat(parts, dim=-1))).squeeze(-1)
@@ -168,6 +180,7 @@ def build_model(
     dropout: float = 0.1,
     residual: bool = True,
     learn_anchor_scale: bool = True,
+    hard_gate: bool = False,
 ) -> nn.Module:
     if arch == 'mlp':
         return ResidualMLP(
@@ -186,5 +199,6 @@ def build_model(
             dropout=dropout,
             residual=residual,
             learn_anchor_scale=learn_anchor_scale,
+            hard_gate=hard_gate,
         )
     raise ValueError(f'Unknown arch: {arch}')

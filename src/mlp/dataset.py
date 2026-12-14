@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import json
 import numpy as np
 
+from common.base import read_run, run_path
 from mlp.prepare import FEATURE_GROUPS, FEATURE_NAMES, SCORE_GAP_FEATURES, TURN_LEVEL_FEATURES
 
 NAME_TO_IDX = {name: i for i, name in enumerate(FEATURE_NAMES)}
@@ -119,8 +120,9 @@ def branch_slices(transformed_names: list) -> dict:
     """Return index lists for GatedDualMLP branches given transformed feature names."""
     q_base = set(FEATURE_GROUPS['current'])
     h_base = set(FEATURE_GROUPS['history'])
-    ctx_base = set(FEATURE_GROUPS['context'])
+    ctx_base = set(FEATURE_GROUPS['context']) | {'has_history', 'b0_b1_top10_overlap'}
     q_idx, h_idx, ctx_idx, cross_idx = [], [], [], []
+    has_history_idx = None
     for i, name in enumerate(transformed_names):
         base_name = name[:-4] if name.endswith('_gap') else name
         if base_name in q_base:
@@ -129,9 +131,31 @@ def branch_slices(transformed_names: list) -> dict:
             h_idx.append(i)
         elif base_name in ctx_base:
             ctx_idx.append(i)
+            if name == 'has_history' or (name == 'depth_norm' and has_history_idx is None):
+                has_history_idx = i
         else:
             cross_idx.append(i)
-    return {'q': q_idx, 'h': h_idx, 'ctx': ctx_idx, 'cross': cross_idx}
+    return {'q': q_idx, 'h': h_idx, 'ctx': ctx_idx, 'cross': cross_idx, 'has_history': has_history_idx}
+
+
+def _compute_b0_b1_overlap(root: Path, domain: str, npz_split: str, rows: list) -> np.ndarray:
+    """Compute top-10 overlap between b0 (current-only) and b1 (full-history) BM25 runs."""
+    b0_path = run_path(root, domain, npz_split, 'b0')
+    b1_path = run_path(root, domain, npz_split, 'b1')
+    if not (b0_path.exists() and b1_path.exists()):
+        return np.asarray([1.0 if r['depth'] == 0 else 0.5 for r in rows], dtype=np.float32)
+    b0 = read_run(b0_path, raw=False)
+    b1 = read_run(b1_path, raw=False)
+    overlaps = []
+    for r in rows:
+        q = r['topic']
+        if q in b0 and q in b1:
+            t0 = {d for d, _ in b0[q][:10]}
+            t1 = {d for d, _ in b1[q][:10]}
+            overlaps.append(len(t0 & t1) / 10.0)
+        else:
+            overlaps.append(1.0 if r['depth'] == 0 else 0.5)
+    return np.asarray(overlaps, dtype=np.float32)
 
 
 def load_domain_bundle(root: Path, domain: str, split: str):
@@ -142,13 +166,17 @@ def load_domain_bundle(root: Path, domain: str, split: str):
     rows = json.loads((folder / f'{npz_split}.rows.json').read_text(encoding='utf-8'))
     doc_ids = json.loads((folder / 'document_ids.json').read_text(encoding='utf-8'))
 
+    b0_b1_overlap = _compute_b0_b1_overlap(root, domain, npz_split, rows)
+
     if split in ('fit', 'valid'):
         mask = (~arrays['is_valid']) if split == 'fit' else arrays['is_valid']
         for key in ('features', 'bm25_raw', 'candidates', 'depths', 'labels', 'is_valid'):
             if key in arrays:
                 arrays[key] = arrays[key][mask]
         rows = [r for r, keep in zip(rows, mask) if keep]
+        b0_b1_overlap = b0_b1_overlap[mask]
 
+    arrays['b0_b1_top10_overlap'] = b0_b1_overlap
     return {'domain': domain, 'arrays': arrays, 'rows': rows, 'doc_ids': doc_ids}
 
 
@@ -160,6 +188,7 @@ def load_split_dataset(
     norm: str = 'query',
     add_gap_to_max: bool = True,
     global_stats: tuple = None,
+    add_gate_context: bool = False,
 ):
     """Load and normalize multiple domains for a split ('fit', 'valid', 'train', 'dev')."""
     selected = FEATURE_SETS[feature_set]
@@ -175,13 +204,22 @@ def load_split_dataset(
 
     out_names = None
     for b in bundles:
-        x_norm, out_names, _ = transform_features(
+        x_norm, names, _ = transform_features(
             b['arrays']['features'],
             selected_indices=selected,
             norm=norm,
             add_gap_to_max=add_gap_to_max,
             global_stats=global_stats,
         )
+        if add_gate_context:
+            n_q, k_c, _ = x_norm.shape
+            has_hist = (b['arrays']['depths'] > 0).astype(np.float32)[:, None, None]
+            has_hist = np.broadcast_to(has_hist, (n_q, k_c, 1))
+            ov = b['arrays']['b0_b1_top10_overlap'].astype(np.float32)[:, None, None]
+            ov = np.broadcast_to(ov, (n_q, k_c, 1))
+            x_norm = np.concatenate([x_norm, has_hist, ov], axis=-1).astype(np.float32)
+            names = list(names) + ['has_history', 'b0_b1_top10_overlap']
+        out_names = names
         b['x'] = x_norm
         b['anchor'] = query_wise_anchor(b['arrays']['bm25_raw'])
         b['labels'] = b['arrays'].get('labels')
