@@ -1,0 +1,32 @@
+name: Central integration test
+on:
+  push:
+    branches: [codex/central-dev]
+permissions:
+  contents: read
+jobs:
+  verify:
+    environment: dev-scoring
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pytrec-eval-terrier==0.5.11 pynacl==1.6.2
+      - uses: actions/cache@v4
+        with:
+          path: data/dev-cache
+          key: dev-${{ hashFiles('configs/dev_manifest.json') }}
+      - name: Run integration
+        env:
+          DEV_SCORING_KEY: ${{ secrets.DEV_SCORING_KEY }}
+        run: python src/evaluation/central.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-scores
+          path: outputs/scores.json
+          retention-days: 2

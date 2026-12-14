@@ -100,9 +100,9 @@ def check_changes(changes, author):
             '成绩目录必须使用 PR 作者的小写 GitHub 用户名')
 
 
-def render(records):
+def render(records, central=False):
     lines = ['# RETECO 2a · Dev 排行榜', '',
-             '11 域等权 · 858 轮 · Top 100 · 成绩由成员自报，未集中复算。', '',
+             '11 域等权 · 858 轮 · Top 100 · GitHub Actions 中央复算。' if central else '11 域等权 · 858 轮 · Top 100 · 成绩由成员自报，未集中复算。', '',
              '| 排名 | 成员 | 实验 | 方法 | nDCG@10 | Recall@100 | MRR@100 | 硬件 |',
              '| ---: | --- | --- | --- | ---: | ---: | ---: | --- |']
     previous = None
