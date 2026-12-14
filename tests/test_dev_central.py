@@ -59,9 +59,32 @@ class CentralTest(unittest.TestCase):
             git('commit', '-qm', 'mix')
             mixed = git('rev-parse', 'HEAD').decode().strip()
             git('checkout', '-q', base)
-            self.assertEqual(central.candidate(base, head, 'alice'), self.meta)
+            (Path(tmp) / 'configs').mkdir(exist_ok=True)
+            (Path(tmp) / 'configs/dev_archive.json').write_text('{"files":{}}')
+            self.assertEqual(central.candidates(base, head, 'alice'), [self.meta])
             with self.assertRaises(ValueError):
-                central.candidate(base, mixed, 'alice')
+                central.candidates(base, mixed, 'alice')
+
+    def test_approved_import(self):
+        import hashlib
+        other = dict(self.meta, experiment='run-2')
+        blobs = {str(self.path): json.dumps(self.meta).encode(),
+                 'submissions/alice/run-2.json': json.dumps(other).encode()}
+        def git(*args):
+            if args[0] == 'diff':
+                return b''.join(b'A\0'+p.encode()+b'\0' for p in blobs)
+            if args[0] == 'ls-tree':
+                return b'100644 blob '
+            data = blobs[args[-1].split(':', 1)[1]]
+            return str(len(data)).encode() if args[1] == '-s' else data
+        with tempfile.TemporaryDirectory() as tmp, patch.object(central, 'ROOT', Path(tmp)), patch.object(central, 'git', git):
+            config = Path(tmp)/'configs/dev_archive.json'
+            config.parent.mkdir()
+            config.write_text(json.dumps({'files': {p: hashlib.sha256(b).hexdigest() for p,b in blobs.items()}}))
+            self.assertEqual(central.candidates('base', 'head', 'alice'), [self.meta, other])
+            blobs[str(self.path)] += b' '
+            with self.assertRaises(ValueError):
+                central.candidates('base', 'head', 'alice')
 
     def test_cache_integrity(self):
         secret = 'ef'*32
