@@ -509,6 +509,14 @@
         font-size: 34px;
       }
     }
+    #ranking {display:flex;gap:4px;padding:4px;background:#edf2f8;border-radius:10px}
+    #ranking button {flex:1;padding:9px 14px;border-radius:7px;font-size:14px}
+    #ranking button[aria-pressed=true] {background:var(--blue);color:white}
+    th[aria-sort] {color:var(--blue);background:var(--ice)}
+    @media(max-width:760px){
+      #ranking {width:100%}
+      #ranking button {padding:10px 2px;font-size:13px}
+    }
   </style>
   <header>
     <div class="mark">
@@ -524,7 +532,14 @@
   </header>
   <main>
     <section class="intro">
-      <h1>对话检索排行榜</h1>
+      <div class="row">
+        <h1>对话检索排行榜</h1>
+        <div id="ranking" role="group" aria-label="榜单排名指标">
+          <button data-rank="0" aria-pressed="true">nDCG@10</button>
+          <button data-rank="1" aria-pressed="false">Recall@100</button>
+          <button data-rank="2" aria-pressed="false">MRR@100</button>
+        </div>
+      </div>
       <p><b>Track 2a · Dev</b>　11 个领域 · 858 轮查询 · 每轮 Top 100</p>
     </section>
     <section id="podium" class="podium" hidden aria-label="全榜领先方法">
@@ -547,12 +562,12 @@
           ><span id="title"></span>
         </header>
         <div id="winners"></div>
-        <div><span id="topscore"></span> nDCG@10</div>
+        <div aria-live="polite"><span id="topscore"></span> <span id="topmetric"></span></div>
         <div id="margin"></div>
       </div>
       <div class="plot">
         <div class="row">
-          <h2>总分对比</h2>
+          <h2 id="plottitle">总分对比</h2>
           <small id="participants"></small>
         </div>
         <div id="bars"></div>
@@ -590,8 +605,7 @@
         </table>
       </div>
       <p class="sub">
-        按 11 域等权平均 nDCG@10
-        排名。点击列名可排序，原名次保持不变。可搜索旧编号（如 N05），点击实验编号查看原名、配置指纹及等价实验。历史实验若全部 858 轮的 Top 100 完全同序，只计一次，仍可搜索原编号。
+        按 11 域等权平均 <b id="ranklabel"></b> 排名，同分并列。点击指标切换榜单，再点当前列名可反向查看。可搜索旧编号（如 N05），点击实验编号查看原名、配置指纹及等价实验。历史实验若全部 858 轮的 Top 100 完全同序，只计一次，仍可搜索原编号。
       </p>
     </section>
     <section class="compare" id="compare">
@@ -662,16 +676,45 @@
     const val = (r, i) => r.macro[keys[i]],
       fmt = (x) => x.toFixed(5),
       diff = (x) => (x > 0 ? "+" : "") + fmt(x);
-    scores.sort((x, y) => val(y, 0) - val(x, 0));
+    const slugs = ["ndcg", "recall", "mrr"];
     const rank = new Map();
-    scores.forEach((r, i) => {
-      if (!rank.has(val(r, 0))) rank.set(val(r, 0), i + 1);
-    });
+    let active = 0, ranked = [], dir = -1, visible = [];
+    const value = r => val(r, active);
+    function selectRanking(index) {
+      active = index;
+      dir = -1;
+      ranked = [...scores].sort((x,y) => value(y) - value(x));
+      rank.clear();
+      ranked.forEach((r,i) => {
+        if (!rank.has(value(r))) rank.set(value(r),i+1);
+      });
+      document.querySelectorAll("[data-rank]").forEach((button,i) =>
+        button.setAttribute("aria-pressed", String(i === active)));
+      $("topmetric").textContent = $("ranklabel").textContent = titles[active];
+      $("plottitle").textContent = titles[active] + " 对比";
+      $("metric").selectedIndex = active;
+      if (ranked.length > 1) {
+        $("a").selectedIndex = scores.indexOf(ranked[0]);
+        if ($("a").selectedIndex === $("b").selectedIndex)
+          $("b").selectedIndex = scores.indexOf(ranked[1]);
+      }
+      if (location.protocol.startsWith("http")) {
+        const url = new URL(location.href);
+        url.searchParams.set("metric", slugs[active]);
+        history.replaceState(null,"",url);
+      }
+      overview();
+      $("bars").scrollTop = 0;
+      draw();
+      compare();
+    }
+    document.querySelectorAll("[data-rank]").forEach((button,i) =>
+      button.onclick = () => selectRanking(i));
     function overview() {
       if (!scores.length) return;
       $("podium").hidden = false;
-      const best = val(scores[0], 0);
-      const leaders = scores.filter((r) => val(r, 0) === best);
+      const best = value(ranked[0]);
+      const leaders = ranked.filter((r) => value(r) === best);
       $("title").textContent =
         leaders.length === 1
           ? "全榜第一"
@@ -686,7 +729,7 @@
       $("topscore").textContent = best.toFixed(6);
       const gap =
         leaders.length < scores.length
-          ? best - val(scores[leaders.length], 0)
+          ? best - value(ranked[leaders.length])
           : 0;
       $("margin").textContent = gap
         ? (leaders.length === 1 ? "领先第二名 " : "领先下一名 ") +
@@ -699,10 +742,10 @@
         " 位成员 · " +
         scores.length +
         " 次提交";
-      $("bars").innerHTML = scores
+      $("bars").innerHTML = ranked
         .map((r, i) => {
-          const n = rank.get(val(r, 0));
-          return `<button class="entry ${n === 1 ? "lead" : ""}" data-index="${i}" title="${r.display_name} · ${r.experiment} · @${r.author}"><em>#${n}</em><span>${r.display_name}<small>@${r.author}</small></span><i><b style="width:${best ? (val(r, 0) / best) * 100 : 0}%"></b></i><strong>${val(r, 0).toFixed(6)}</strong></button>`;
+          const n = rank.get(value(r));
+          return `<button class="entry ${n === 1 ? "lead" : ""}" data-index="${i}" title="${r.display_name} · ${r.experiment} · @${r.author}"><em>#${n}</em><span>${r.display_name}<small>@${r.author}</small></span><i><b style="width:${best ? (value(r) / best) * 100 : 0}%"></b></i><strong>${value(r).toFixed(6)}</strong></button>`;
         })
         .join("");
       if (scores.length === 1) {
@@ -713,21 +756,22 @@
       $("bars").onclick = (e) => {
         const item = e.target.closest("button");
         if (!item) return;
-        $("a").selectedIndex = 0;
-        $("b").selectedIndex = Number(item.dataset.index) || 1;
-        $("metric").selectedIndex = 0;
+        $("a").selectedIndex = scores.indexOf(ranked[0]);
+        $("b").selectedIndex = scores.indexOf(ranked[Number(item.dataset.index) || 1]);
+        $("metric").selectedIndex = active;
         compare();
         $("compare").scrollIntoView({ block: "start" });
       };
     }
-    overview();
-    let sort = 0,
-      dir = -1,
-      visible = [];
+    function cells(r) {
+      return keys.map((_,i) => active === i
+        ? `<td class="best">${value(r).toFixed(6)}<span class="bar"><i style="width:${value(r)*100}%"></i></span></td>`
+        : `<td>${fmt(val(r,i))}</td>`).join("");
+    }
     function draw() {
       const seen = new Set(),
         q = $("search").value.trim().toLowerCase();
-      visible = scores
+      visible = ranked
         .filter((r) => {
           if ($("personal").checked && seen.has(r.author)) return false;
           seen.add(r.author);
@@ -736,20 +780,19 @@
             .toLowerCase()
             .includes(q);
         })
-        .sort((x, y) => dir * (val(x, sort) - val(y, sort)));
-      $("count").textContent = "中央评测 · " + visible.length + " 次提交";
-      document
-        .querySelectorAll("[data-m]")
-        .forEach(
-          (e, i) =>
-            (e.textContent =
-              titles[i] + (sort === i ? (dir < 0 ? " ↓" : " ↑") : "")),
-        );
+        .sort((x, y) => dir * (value(x) - value(y)));
+      document.querySelector(".scroll").scrollTop = 0;
+      $("count").textContent = titles[active] + " 榜 · " + visible.length + " 次提交";
+      document.querySelectorAll("[data-m]").forEach((e,i) => {
+        e.textContent = titles[i] + (active === i ? (dir < 0 ? " ↓" : " ↑") : "");
+        if (active === i) e.parentElement.setAttribute("aria-sort",dir < 0 ? "descending" : "ascending");
+        else e.parentElement.removeAttribute("aria-sort");
+      });
       $("rows").innerHTML =
         visible
           .map(
             (r, i) =>
-              `<tr class="${rank.get(val(r, 0)) === 1 ? "winner" : ""}"><td>${rank.get(val(r, 0))}</td><td><strong>${r.display_name}</strong><small>${r.author}</small>${r.equivalent_experiments ? "<small>另有 "+r.equivalent_experiments.length+" 组相同排名，点击实验编号查看</small>" : ""}</td><td class="best">${val(r, 0).toFixed(6)}<span class="bar"><i style="width:${val(r, 0) * 100}%"></i></span></td><td>${fmt(val(r, 1))}</td><td>${fmt(val(r, 2))}</td><td><button data-i="${i}">${r.experiment}</button><small>${r.hardware}</small></td></tr>`,
+              `<tr class="${rank.get(value(r)) === 1 ? "winner" : ""}"><td>${rank.get(value(r))}</td><td><strong>${r.display_name}</strong><small>${r.author}</small>${r.equivalent_experiments ? "<small>另有 "+r.equivalent_experiments.length+" 组相同排名，点击实验编号查看</small>" : ""}</td>${cells(r)}<td><button data-i="${i}">${r.experiment}</button><small>${r.hardware}</small></td></tr>`,
           )
           .join("") || '<tr><td colspan="6">暂无匹配成绩</td></tr>';
     }
@@ -757,8 +800,8 @@
     document.querySelectorAll("[data-m]").forEach(
       (e, i) =>
         (e.onclick = () => {
-          dir = sort === i ? -dir : -1;
-          sort = i;
+          if (active !== i) return selectRanking(i);
+          dir = -dir;
           draw();
         }),
     );
@@ -773,9 +816,9 @@
     };
     $("download").onclick = () => {
       const lines = [
-        ["author", "experiment", "method", ...titles],
+        ["rank", "rank_metric", "author", "experiment", "method", ...titles],
         ...visible.map((r) => [
-          r.author,
+          rank.get(value(r)), titles[active], r.author,
           r.experiment,
           r.display_name,
           ...keys.map((k) => r.macro[k]),
@@ -787,7 +830,7 @@
           type: "text/csv",
         }),
       );
-      a.download = "reteco-dev.csv";
+      a.download = "reteco-dev-" + slugs[active] + ".csv";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
@@ -809,6 +852,7 @@
       $("delta").textContent =
         titles[i] + " 宏平均差值（A − B） " + diff(val(a, i) - val(b, i));
     }
+    scores.sort((x,y) => val(y,0)-val(x,0));
     titles.forEach((t) => $("metric").add(new Option(t)));
     for (const id of ["a", "b"])
       scores.forEach((r) =>
@@ -823,7 +867,6 @@
         scores.findIndex((r) => r.method === "DIVER"),
       );
     for (const id of ["a", "b", "metric"]) $(id).onchange = compare;
-    draw();
-    compare();
+    selectRanking(Math.max(0,slugs.indexOf(new URLSearchParams(location.search).get("metric"))));
   </script>
 </html>
