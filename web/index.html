@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>RETECO · 对话检索排行榜</title>
+  <style>
+    :root {
+      --ink: #112b40;
+      --blue: #1554cf;
+      --line: #dce4ea;
+      --quiet: #52687a;
+      --gold: #bf510e;
+      --ice: #eef5ff;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font:
+        15px/1.55 system-ui,
+        "PingFang SC",
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    header,
+    main,
+    footer {
+      max-width: 1160px;
+      padding: 0 30px;
+      margin: auto;
+    }
+    header,
+    .row,
+    nav,
+    .tools {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    header,
+    .row {
+      justify-content: space-between;
+    }
+    header {
+      min-height: 76px;
+      border-bottom: 1px solid var(--line);
+    }
+    .mark {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      letter-spacing: -1px;
+      font-size: 23px;
+      font-weight: 900;
+    }
+    a {
+      text-decoration: none;
+      color: var(--blue);
+    }
+    nav a {
+      color: var(--quiet);
+      font-weight: 550;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    .primary {
+      background: var(--blue);
+      padding: 10px 18px;
+      border-radius: 8px;
+      color: white;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(30px, 4vw, 44px);
+      letter-spacing: -1.2px;
+      line-height: 1.2;
+    }
+    h2 {
+      font-size: 23px;
+      letter-spacing: -0.5px;
+    }
+    .intro {
+      padding: 39px 0 32px;
+    }
+    .intro p {
+      margin-top: 12px;
+      color: var(--quiet);
+    }
+    .intro b {
+      color: var(--blue);
+    }
+    input,
+    select,
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+    input,
+    select {
+      background: white;
+      border: 1px solid #bac9d5;
+      padding: 8px 10px;
+      border-radius: 7px;
+      max-width: 100%;
+      min-width: 0;
+    }
+    input {
+      width: 210px;
+      cursor: text;
+    }
+    button {
+      border: none;
+      background: none;
+      padding: 0;
+      font-weight: 600;
+    }
+    button:hover {
+      color: var(--blue);
+    }
+    :focus-visible {
+      outline: 3px solid #e87d21;
+      outline-offset: 3px;
+    }
+    .tools {
+      gap: 10px;
+      font-size: 14px;
+    }
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--blue);
+    }
+    .scroll {
+      overflow: auto;
+      margin-top: 18px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: right;
+      white-space: nowrap;
+    }
+    td,
+    th {
+      padding: 14px 19px;
+      border-bottom: 1px solid var(--line);
+    }
+    th {
+      font-size: 13px;
+      background: #f5f8fa;
+      color: var(--quiet);
+    }
+    th:first-child,
+    td:first-child {
+      text-align: center;
+      width: 68px;
+    }
+    td:nth-child(2),
+    th:nth-child(2),
+    td:last-child,
+    th:last-child {
+      text-align: left;
+    }
+    td strong {
+      display: block;
+      font-size: 16px;
+    }
+    small {
+      display: block;
+      color: var(--quiet);
+      font-size: 12px;
+    }
+    td:first-child {
+      font-size: 18px;
+      font-weight: 700;
+    }
+    tr:last-child td {
+      border-bottom: 0;
+    }
+    tbody tr.winner {
+      background: #f2f7ff;
+    }
+    td.best {
+      font-weight: 750;
+      color: var(--blue);
+    }
+    tbody tr:hover {
+      background: #f6f9fc;
+    }
+    .bar {
+      display: block;
+      height: 4px;
+      background: #dce6f3;
+      border-radius: 3px;
+      margin: 5px 0 0 auto;
+      width: 100px;
+    }
+    .bar i {
+      display: block;
+      height: 100%;
+      background: var(--blue);
+      border-radius: 3px;
+    }
+    .compare {
+      margin: 38px 0 24px;
+    }
+    .legend {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin: 18px 0;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--blue);
+    }
+    .orange {
+      background: var(--gold);
+    }
+    #chart {
+      display: grid;
+      grid-template-columns: max-content minmax(96px, 1fr) 76px 76px 80px;
+      align-items: center;
+      font-size: 14px;
+      column-gap: 16px;
+      row-gap: 12px;
+    }
+    #chart span {
+      text-align: right;
+    }
+    .track {
+      position: relative;
+      height: 21px;
+      background: repeating-linear-gradient(
+        to right,
+        #e5ebf0 0 1px,
+        transparent 1px 20%
+      );
+      border-right: 1px solid var(--line);
+    }
+    .track i {
+      position: absolute;
+      left: 0;
+      top: 1px;
+      height: 8px;
+      border-radius: 0 3px 3px 0;
+      background: var(--blue);
+    }
+    .track i + i {
+      top: 12px;
+      background: var(--gold);
+    }
+    .sub {
+      color: var(--quiet);
+      font-size: 13px;
+      margin-top: 10px;
+    }
+    .pos {
+      color: var(--blue);
+    }
+    .neg {
+      color: var(--gold);
+    }
+    details {
+      border-top: 1px solid var(--line);
+      padding: 18px 0;
+    }
+    summary {
+      font-weight: bold;
+      cursor: pointer;
+    }
+    details p {
+      max-width: 78ch;
+      margin-top: 10px;
+    }
+    footer {
+      color: var(--quiet);
+      padding-block: 30px;
+      font-size: 13px;
+    }
+    dialog {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      max-width: min(92vw, 600px);
+      padding: 24px;
+      color: var(--ink);
+    }
+    dialog::backdrop {
+      background: #102d4560;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 760px) {
+      main,
+      header,
+      footer {
+        padding-inline: 16px;
+      }
+      header {
+        padding-block: 14px;
+        gap: 9px;
+      }
+      nav {
+        gap: 12px;
+        font-size: 13px;
+      }
+      .intro {
+        padding: 26px 0;
+      }
+      .tools {
+        width: 100%;
+      }
+      td,
+      th {
+        padding: 11px;
+      }
+      .bar {
+        width: 74px;
+      }
+      #chart {
+        grid-template-columns: 6em 1fr 3.2em 3.2em 4em;
+        font-size: 11px;
+        column-gap: 6px;
+      }
+      #chart b {
+        overflow-wrap: anywhere;
+      }
+      .legend label {
+        width: 100%;
+      }
+      .legend select {
+        flex: 1;
+      }
+      h2 {
+        font-size: 20px;
+      }
+      .primary {
+        padding: 7px 11px;
+      }
+    }
+    .podium {
+      display: grid;
+      grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 34px;
+    }
+    .podium[hidden] {
+      display: none;
+    }
+    .champ {
+      background: #103470;
+      color: white;
+      padding: 26px 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      overflow-wrap: anywhere;
+    }
+    .champ header {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-height: 0;
+      color: #ffdb7b;
+      justify-content: flex-start;
+      font-weight: 750;
+      gap: 9px;
+    }
+    #winners {
+      margin: 14px 0;
+      max-height: 200px;
+      overflow: auto;
+    }
+    #winners b {
+      display: block;
+      font-size: 25px;
+      line-height: 1.3;
+    }
+    #winners div {
+      color: #c8ddff;
+      margin-top: 3px;
+    }
+    #winners div:not(:last-child) {
+      margin-bottom: 12px;
+    }
+    #topscore {
+      font-size: 40px;
+      font-weight: 750;
+      letter-spacing: -1px;
+      margin-right: 10px;
+      line-height: 1.3;
+    }
+    #margin {
+      margin-top: 9px;
+      font-size: 14px;
+      color: #ffdf93;
+    }
+    .plot {
+      padding: 22px 26px;
+      align-self: center;
+    }
+    .plot h2 {
+      font-size: 18px;
+    }
+    .plot .row {
+      gap: 6px;
+    }
+    #bars {
+      margin-top: 13px;
+      max-height: 268px;
+      overflow: auto;
+    }
+    .entry {
+      display: grid;
+      grid-template-columns: 26px minmax(96px, 32%) 1fr 78px;
+      align-items: center;
+      text-align: left;
+      width: 100%;
+      gap: 8px;
+      padding: 6px 0;
+      font-size: 14px;
+    }
+    .entry span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .entry small {
+      font-weight: 400;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .entry em {
+      font-style: normal;
+      color: var(--quiet);
+      font-size: 13px;
+    }
+    .entry i {
+      background: #ecf1f7;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .entry i b {
+      display: block;
+      height: 13px;
+      background: #89a9d6;
+    }
+    .entry.lead i b {
+      background: #1554cf;
+    }
+    .entry.lead,
+    .entry.lead em {
+      color: var(--blue);
+      font-weight: 800;
+    }
+    .entry strong {
+      text-align: right;
+    }
+    .entry:hover {
+      background: var(--ice);
+    }
+    .winner td:first-child {
+      color: var(--blue);
+      border-left: 4px solid var(--blue);
+    }
+    @media (max-width: 900px) {
+      .podium {
+        grid-template-columns: 1fr;
+      }
+      .champ,
+      .plot {
+        padding: 18px;
+      }
+      .entry {
+        grid-template-columns: 20px minmax(80px, 34%) 1fr 63px;
+        gap: 5px;
+        font-size: 13px;
+      }
+      #topscore {
+        font-size: 34px;
+      }
+    }
+  </style>
+  <header>
+    <div class="mark">
+      <svg width="36" height="34" viewBox="0 0 36 34" aria-hidden="true">
+        <path fill="#1554cf" d="M0 1h28v6H0zM0 12h21v6H0zM0 23h12v6H0z" />
+        <path fill="#d8651a" d="M32 10h4v17h-8l-7 6V23h11z" /></svg
+      >RETECO
+    </div>
+    <nav>
+      <a href="#compare">对比方法</a><a id="repo">GitHub ↗</a
+      ><a class="primary" id="submit">提交预测 ↗</a>
+    </nav>
+  </header>
+  <main>
+    <section class="intro">
+      <h1>对话检索排行榜</h1>
+      <p><b>Track 2a · Dev</b>　11 个领域 · 858 轮查询 · 每轮 Top 100</p>
+    </section>
+    <section id="podium" class="podium" hidden aria-label="全榜领先方法">
+      <div class="champ">
+        <header>
+          <svg
+            width="25"
+            height="25"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2c0 5 2 6 5 6M18 5h4c0 5-2 6-5 6M12 14v5M8 21h8M10 19h4"
+            /></svg
+          ><span id="title"></span>
+        </header>
+        <div id="winners"></div>
+        <div><span id="topscore"></span> nDCG@10</div>
+        <div id="margin"></div>
+      </div>
+      <div class="plot">
+        <div class="row">
+          <h2>总分对比</h2>
+          <small id="participants"></small>
+        </div>
+        <div id="bars"></div>
+        <p class="sub">
+          条形从 0 起，满条为全榜最高分。点击任一方法，与榜首逐域对比。
+        </p>
+      </div>
+    </section>
+    <section>
+      <div class="row">
+        <h2 id="count">中央评测</h2>
+        <div class="tools">
+          <label><input type="checkbox" id="personal" />每人最佳</label
+          ><input
+            id="search"
+            type="search"
+            placeholder="搜索成员、方法或实验"
+            aria-label="搜索实验"
+          /><button id="download">导出 CSV ↓</button>
+        </div>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>排名</th>
+              <th>方法 / 成员</th>
+              <th><button data-m="0">nDCG@10 ↓</button></th>
+              <th><button data-m="1">Recall@100</button></th>
+              <th><button data-m="2">MRR@100</button></th>
+              <th>实验记录</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="sub">
+        按 11 域等权平均 nDCG@10
+        排名。点击列名可排序，原名次保持不变。点击实验编号查看配置指纹。
+      </p>
+    </section>
+    <section class="compare" id="compare">
+      <div class="row">
+        <h2>逐域对比</h2>
+        <select id="metric" aria-label="对比指标"></select>
+      </div>
+      <div class="legend">
+        <label
+          ><i class="dot"></i>A<select
+            id="a"
+            aria-label="方法 A"
+          ></select></label
+        ><label
+          ><i class="dot orange"></i>B<select
+            id="b"
+            aria-label="方法 B"
+          ></select
+        ></label>
+      </div>
+      <div id="chart"></div>
+      <p class="sub" id="delta"></p>
+    </section>
+    <details>
+      <summary>评分规则与数据</summary>
+      <p>
+        服务器提交加密排名，GitHub Actions 核对固定版本的语料与标签后使用
+        pytrec_eval 评分。每轮只保留 100
+        篇文档，先计算领域内平均，再等权汇总。硬件、配置和方法说明由成员填写。公开
+        Dev 仅用于开发比较，无法排除基于标签调参。
+      </p>
+      <p>
+        <a
+          href="https://huggingface.co/datasets/DataScience-UIBK/RETECO-SemEval2027"
+          >官方数据集 ↗</a
+        >　<a id="history">历史自报成绩 ↗</a>
+      </p>
+    </details>
+    <details>
+      <summary>怎样提交我的方法？</summary>
+      <p>
+        在实验服务器导出 11 份 TREC，运行 README
+        的提交命令，上传加密文件并单独提交清单
+        PR。检查通过且维护者合并后自动更新。原始预测、数据和密钥不要加入 Git。
+      </p>
+      <p><a id="guide">查看完整操作指南 ↗</a></p>
+    </details>
+  </main>
+  <footer>RETECO · 团队开发集评测　 <a id="logs">查看运行记录 ↗</a></footer>
+  <dialog>
+    <div class="row">
+      <h2>实验记录</h2>
+      <button onclick="this.closest('dialog').close()">关闭 ×</button>
+    </div>
+    <pre></pre>
+  </dialog>
+  <script>
+    const scores = __SCORES__;
+    const $ = (id) => document.getElementById(id),
+      base = "https://github.com/mianmian1660/RETECO-Conversational-Retrieval";
+    $("repo").href = base;
+    $("submit").href = $("guide").href =
+      base + "/blob/main/README.md#submit-dev";
+    $("history").href = base + "/tree/main/leaderboard/submissions";
+    $("logs").href = base + "/actions";
+    const keys = ["ndcg@10", "recall@100", "mrr@100"],
+      titles = ["nDCG@10", "Recall@100", "MRR@100"];
+    const val = (r, i) => r.macro[keys[i]],
+      fmt = (x) => x.toFixed(5),
+      diff = (x) => (x > 0 ? "+" : "") + fmt(x);
+    scores.sort((x, y) => val(y, 0) - val(x, 0));
+    const rank = new Map();
+    scores.forEach((r, i) => {
+      if (!rank.has(val(r, 0))) rank.set(val(r, 0), i + 1);
+    });
+    function overview() {
+      if (!scores.length) return;
+      $("podium").hidden = false;
+      const best = val(scores[0], 0);
+      const leaders = scores.filter((r) => val(r, 0) === best);
+      $("title").textContent =
+        leaders.length === 1
+          ? "全榜第一"
+          : "并列第一 · " + leaders.length + " 次提交";
+      $("winners").innerHTML = leaders
+        .map((r) => `<b>${r.method}</b><div>@${r.author}</div>`)
+        .join("");
+      $("topscore").textContent = best.toFixed(6);
+      const gap =
+        leaders.length < scores.length
+          ? best - val(scores[leaders.length], 0)
+          : 0;
+      $("margin").textContent = gap
+        ? (leaders.length === 1 ? "领先第二名 " : "领先下一名 ") +
+          (gap < 1e-6 ? "< 0.000001" : gap.toFixed(6))
+        : scores.length === 1
+          ? "目前仅一份成绩"
+          : "全部提交同分";
+      $("participants").textContent =
+        new Set(scores.map((r) => r.author)).size +
+        " 位成员 · " +
+        scores.length +
+        " 次提交";
+      $("bars").innerHTML = scores
+        .map((r, i) => {
+          const n = rank.get(val(r, 0));
+          return `<button class="entry ${n === 1 ? "lead" : ""}" data-index="${i}" title="${r.method} · ${r.experiment} · @${r.author}"><em>#${n}</em><span>${r.method}<small>@${r.author}</small></span><i><b style="width:${best ? (val(r, 0) / best) * 100 : 0}%"></b></i><strong>${val(r, 0).toFixed(6)}</strong></button>`;
+        })
+        .join("");
+      if (scores.length === 1) {
+        $("bars").nextElementSibling.textContent =
+          "下一份成绩通过后可逐域对比。";
+        $("bars").querySelector("button").disabled = true;
+      }
+      $("bars").onclick = (e) => {
+        const item = e.target.closest("button");
+        if (!item) return;
+        $("a").selectedIndex = 0;
+        $("b").selectedIndex = Number(item.dataset.index) || 1;
+        $("metric").selectedIndex = 0;
+        compare();
+        $("compare").scrollIntoView({ block: "start" });
+      };
+    }
+    overview();
+    let sort = 0,
+      dir = -1,
+      visible = [];
+    function draw() {
+      const seen = new Set(),
+        q = $("search").value.trim().toLowerCase();
+      visible = scores
+        .filter((r) => {
+          if ($("personal").checked && seen.has(r.author)) return false;
+          seen.add(r.author);
+          return [r.method, r.author, r.experiment]
+            .join(" ")
+            .toLowerCase()
+            .includes(q);
+        })
+        .sort((x, y) => dir * (val(x, sort) - val(y, sort)));
+      $("count").textContent = "中央评测 · " + visible.length + " 次提交";
+      document
+        .querySelectorAll("[data-m]")
+        .forEach(
+          (e, i) =>
+            (e.textContent =
+              titles[i] + (sort === i ? (dir < 0 ? " ↓" : " ↑") : "")),
+        );
+      $("rows").innerHTML =
+        visible
+          .map(
+            (r, i) =>
+              `<tr class="${rank.get(val(r, 0)) === 1 ? "winner" : ""}"><td>${rank.get(val(r, 0))}</td><td><strong>${r.method}</strong><small>${r.author}</small></td><td class="best">${val(r, 0).toFixed(6)}<span class="bar"><i style="width:${val(r, 0) * 100}%"></i></span></td><td>${fmt(val(r, 1))}</td><td>${fmt(val(r, 2))}</td><td><button data-i="${i}">${r.experiment}</button><small>${r.hardware}</small></td></tr>`,
+          )
+          .join("") || '<tr><td colspan="6">暂无匹配成绩</td></tr>';
+    }
+    $("search").oninput = $("personal").onchange = draw;
+    document.querySelectorAll("[data-m]").forEach(
+      (e, i) =>
+        (e.onclick = () => {
+          dir = sort === i ? -dir : -1;
+          sort = i;
+          draw();
+        }),
+    );
+    $("rows").onclick = (e) => {
+      if (e.target.dataset.i === undefined) return;
+      document.querySelector("pre").textContent = JSON.stringify(
+        visible[e.target.dataset.i],
+        null,
+        2,
+      );
+      document.querySelector("dialog").showModal();
+    };
+    $("download").onclick = () => {
+      const lines = [
+        ["author", "experiment", "method", ...titles],
+        ...visible.map((r) => [
+          r.author,
+          r.experiment,
+          r.method,
+          ...keys.map((k) => r.macro[k]),
+        ]),
+      ];
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob(["\ufeff" + lines.map((r) => r.join(",")).join("\n")], {
+          type: "text/csv",
+        }),
+      );
+      a.download = "reteco-dev.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    function compare() {
+      const a = scores[$("a").selectedIndex],
+        b = scores[$("b").selectedIndex],
+        i = $("metric").selectedIndex,
+        k = keys[i];
+      if (!a || !b) return;
+      $("chart").innerHTML =
+        '<b>领域</b><b>0 — 1</b><span class="pos">A</span><span class="neg">B</span><span>A − B</span>' +
+        Object.keys(a.domains)
+          .map((d) => {
+            const x = a.domains[d][k],
+              y = b.domains[d][k];
+            return `<b>${d.replaceAll("_", " ")}</b><div class="track"><i style="width:${x * 100}%"></i><i style="width:${y * 100}%"></i></div><span>${x.toFixed(3)}</span><span>${y.toFixed(3)}</span><span class="${x >= y ? "pos" : "neg"}">${diff(x - y)}</span>`;
+          })
+          .join("");
+      $("delta").textContent =
+        titles[i] + " 宏平均差值（A − B） " + diff(val(a, i) - val(b, i));
+    }
+    titles.forEach((t) => $("metric").add(new Option(t)));
+    for (const id of ["a", "b"])
+      scores.forEach((r) =>
+        $(id).add(
+          new Option(r.method + " · " + r.experiment + " / " + r.author),
+        ),
+      );
+    $("compare").hidden = scores.length < 2;
+    if (scores.length >= 2)
+      $("b").selectedIndex = Math.max(
+        1,
+        scores.findIndex((r) => r.method === "DIVER"),
+      );
+    for (const id of ["a", "b", "metric"]) $(id).onchange = compare;
+    draw();
+    compare();
+  </script>
+</html>

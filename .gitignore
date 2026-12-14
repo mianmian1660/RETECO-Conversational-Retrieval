@@ -89,3 +89,6 @@ credentials.json
 
 # 个人工作流，仅在本地使用
 /AGENTS.md
+
+# 预测密文仅通过 Release 暂存
+*.sealed

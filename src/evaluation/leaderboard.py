@@ -29,6 +29,11 @@ def validate(record):
         'protocol', 'revision', 'author', 'experiment', 'method', 'commit',
         'config_sha256', 'run_sha256', 'seed', 'hardware', 'domains', 'macro'
     }, '成绩字段不完整或带有额外信息')
+    validate_metadata(record)
+    return validate_metrics(record)
+
+
+def validate_metadata(record):
     require(record['protocol'] == PROTOCOL and record['revision'] == MANIFEST['revision'],
             '协议或数据版本错误')
     for key, pattern in {
@@ -42,6 +47,9 @@ def validate(record):
         require(isinstance(record[key], str) and re.fullmatch(pattern, record[key]),
                 f'{key} 格式错误')
     require(type(record['seed']) is int and 0 <= record['seed'] < 2**32, 'seed 错误')
+
+
+def validate_metrics(record):
     domains = record['domains']
     require(isinstance(domains, dict) and set(domains) == set(DOMAINS), '必须覆盖全部 11 域')
     for domain, row in [*domains.items(), ('macro', record['macro'])]:
@@ -92,9 +100,9 @@ def check_changes(changes, author):
             '成绩目录必须使用 PR 作者的小写 GitHub 用户名')
 
 
-def render(records):
+def render(records, central=False):
     lines = ['# RETECO 2a · Dev 排行榜', '',
-             '11 域等权 · 858 轮 · Top 100 · 成绩由成员自报，未集中复算。', '',
+             '11 域等权 · 858 轮 · Top 100 · GitHub Actions 中央复算。' if central else '11 域等权 · 858 轮 · Top 100 · 成绩由成员自报，未集中复算。', '',
              '| 排名 | 成员 | 实验 | 方法 | nDCG@10 | Recall@100 | MRR@100 | 硬件 |',
              '| ---: | --- | --- | --- | ---: | ---: | ---: | --- |']
     previous = None
