@@ -1,0 +1,2 @@
+# Install separately using the official cu124 index; A100 (sm80).
+torch==2.6.0
