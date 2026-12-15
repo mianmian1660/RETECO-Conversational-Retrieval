@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "mianmian1660",
+  "experiment": "gemma4-12b-bestchunk-prior-rank-fusion",
+  "method": "Gemma-4-12B best-chunk rerank + prior and original-rank fusion",
+  "hardware": "2x RTX 4090 24GB",
+  "commit": "6346f68e20a889dba1e8668f85cbd7f974fef36d",
+  "seed": 42,
+  "config_sha256": "880d1fd92de5e2e4a17174fb4592ab967892bf3070aadbfcc660cfee535c5e7b",
+  "bundle_sha256": "cd444772c680ea9662a774499f5db900fd5785d74f2b649ead7cbd07dcce817a"
+}
