@@ -1,0 +1,125 @@
+{
+  "schema": "aggregation-v2-calibrated",
+  "upstream_commit": "f27919f126a052dbe650c173c5b443e408c5ba47",
+  "dataset": {
+    "repo": "DataScience-UIBK/RETECO-SemEval2027",
+    "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17"
+  },
+  "model": {
+    "repo": "AQ-MedAI/Diver-Retriever-4B",
+    "revision": "ff7f8bc8d1827734dcf2bbfab99f065be618069a"
+  },
+  "domains": [
+    "biology",
+    "drones",
+    "earth_science",
+    "economics",
+    "hardware",
+    "law",
+    "medicalsciences",
+    "politics",
+    "psychology",
+    "robotics",
+    "sustainable_living"
+  ],
+  "seed": 42,
+  "validation_fraction": 0.2,
+  "chunk_tokens": 512,
+  "chunk_overlap": 128,
+  "query_tokens": 2048,
+  "document_batch": 4,
+  "documents_per_shard": 128,
+  "score_block": 2048,
+  "model_dtype": "bfloat16",
+  "stored_vector_dtype": "float16",
+  "score_dtype": "float32",
+  "bootstrap_repeats": 2000,
+  "methods": [
+    {
+      "id": "first",
+      "kind": "first"
+    },
+    {
+      "id": "maxp",
+      "kind": "max"
+    },
+    {
+      "id": "top2_010",
+      "kind": "top2",
+      "weight": 0.1
+    },
+    {
+      "id": "top2_025",
+      "kind": "top2",
+      "weight": 0.25
+    },
+    {
+      "id": "top2_050",
+      "kind": "top2",
+      "weight": 0.5
+    },
+    {
+      "id": "head_010",
+      "kind": "headmax",
+      "weight": 0.1
+    },
+    {
+      "id": "head_025",
+      "kind": "headmax",
+      "weight": 0.25
+    },
+    {
+      "id": "head_050",
+      "kind": "headmax",
+      "weight": 0.5
+    },
+    {
+      "id": "count_005",
+      "kind": "countpen",
+      "alpha": 0.005
+    },
+    {
+      "id": "count_010",
+      "kind": "countpen",
+      "alpha": 0.01
+    },
+    {
+      "id": "count_020",
+      "kind": "countpen",
+      "alpha": 0.02
+    },
+    {
+      "id": "lse_005",
+      "kind": "lse",
+      "temperature": 0.05
+    },
+    {
+      "id": "lse_010",
+      "kind": "lse",
+      "temperature": 0.1
+    },
+    {
+      "id": "rrf_025",
+      "kind": "rankfusion",
+      "weight": 0.25
+    },
+    {
+      "id": "rrf_050",
+      "kind": "rankfusion",
+      "weight": 0.5
+    },
+    {
+      "id": "chunkcount_calibrated_005",
+      "kind": "chunkcount_calibrated",
+      "alpha": 0.005
+    }
+  ],
+  "selection": "highest_valid_macro_ndcg; ties_within_1e-12_prefer_maxp_then_declared_order",
+  "expected_totals": {
+    "documents": 507141,
+    "train_conversations": 496,
+    "train_turns": 2113,
+    "dev_conversations": 211,
+    "dev_turns": 858
+  }
+}
