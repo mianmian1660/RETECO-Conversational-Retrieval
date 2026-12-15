@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "mianmian1660",
+  "experiment": "lighton-pw4b-prior-rank-fusion",
+  "method": "LightOn-PW-4B pointwise rerank + prior and original-rank fusion",
+  "hardware": "2x RTX 4090 24GB",
+  "commit": "6346f68e20a889dba1e8668f85cbd7f974fef36d",
+  "seed": 42,
+  "config_sha256": "dc2f5b49e95022141952e0f5f9a3f95ca990c5b242866cc559d8650b78b9e576",
+  "bundle_sha256": "cebabbbc6857596b68627562a5a2f68bb93254be16424f87df6be092264a2240"
+}
