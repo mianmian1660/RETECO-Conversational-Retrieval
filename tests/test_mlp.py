@@ -23,6 +23,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
 from common.base import run_path
 from evaluation.audit import read_checked
+from mlp.batch_fullcorpus_emb import (
+    download_and_merge_completed_domains,
+    make_custom_id,
+    parse_custom_id,
+    poll_batches,
+    prepare_batch_shards,
+    submit_pending_shards,
+)
 from mlp.build_v3_local import (
     V3_LOCAL_SCHEMA,
     V3_Q37_SESSION_SCHEMA,
@@ -1096,6 +1104,113 @@ class BailianRerankTests(unittest.TestCase):
         self.assertTrue(len(grid) > 0)
         for w in grid:
             self.assertAlmostEqual(sum(w), 1.0, places=6)
+
+    def test_batch_fullcorpus_prepare_idempotent_submit_and_merge(self):
+        class _FakeBatchClient:
+            def __init__(self, dim=8):
+                self.dim = dim
+                self.uploads = 0
+                self.batches_created = 0
+                self._files = {}
+                self._outputs = {}
+
+            def upload_file(self, jsonl_path: Path) -> str:
+                self.uploads += 1
+                fid = f'file-{self.uploads}'
+                self._files[fid] = jsonl_path.read_text(encoding='utf-8')
+                return fid
+
+            def create_batch(self, input_file_id: str, completion_window: str = '24h') -> dict:
+                self.batches_created += 1
+                bid = f'batch-{self.batches_created}'
+                out_fid = f'out-{self.batches_created}'
+                out_lines = []
+                for ln in self._files[input_file_id].splitlines():
+                    req = json.loads(ln)
+                    cid = req['custom_id']
+                    _, _, cidx, ch_i = parse_custom_id(cid)
+                    rng = np.random.default_rng(1000 + cidx * 10 + ch_i)
+                    vec = l2_normalize(rng.standard_normal((1, self.dim)).astype(np.float32))[0]
+                    out_lines.append(json.dumps({
+                        'custom_id': cid,
+                        'response': {
+                            'status_code': 200,
+                            'body': {
+                                'data': [{'index': 0, 'embedding': vec.tolist()}],
+                                'usage': {'total_tokens': 25},
+                            },
+                        },
+                    }))
+                self._outputs[out_fid] = '\n'.join(out_lines) + '\n'
+                return {'id': bid, 'status': 'in_progress', 'output_file_id': out_fid, 'request_counts': {'total': len(out_lines), 'completed': 0}}
+
+            def get_batch(self, batch_id: str) -> dict:
+                idx = int(batch_id.split('-')[1])
+                out_fid = f'out-{idx}'
+                n_ln = len(self._outputs[out_fid].splitlines())
+                return {'id': batch_id, 'status': 'completed', 'output_file_id': out_fid, 'request_counts': {'total': n_ln, 'completed': n_ln}}
+
+            def download_file_content(self, file_id: str, dest_path: Path):
+                dest_path.parent.mkdir(parents=True, exist_ok=True)
+                dest_path.write_text(self._outputs[file_id], encoding='utf-8')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_dir = root / 'data'
+            emb_dir = root / 'extra_features' / 'q37_emb_flash'
+            work_dir = root / 'full_corpus_emb'
+            dom = 'tiny'
+            (data_dir / dom).mkdir(parents=True)
+            (emb_dir / dom / 'raw_embeddings').mkdir(parents=True)
+
+            # 6 total corpus docs; docs 0, 1 are already cached in q37_emb_flash!
+            with (data_dir / dom / 'documents.jsonl').open('w', encoding='utf-8') as f:
+                for i in range(6):
+                    f.write(json.dumps({'doc_id': f'doc_{i}', 'content': f'Corpus passage number {i} about drones.'}) + '\n')
+
+            cached_vecs = []
+            for i in (0, 1):
+                rng = np.random.default_rng(1000 + i * 10 + 0)
+                cached_vecs.append(l2_normalize(rng.standard_normal((1, 8)).astype(np.float32))[0])
+            np.savez(
+                emb_dir / dom / 'raw_embeddings' / 'docs.npz',
+                corpus_indices=np.array([0, 1], dtype=np.int32),
+                doc_ids=np.array(['doc_0', 'doc_1']),
+                chunk_offsets=np.array([0, 1, 2], dtype=np.int32),
+                chunk_vectors=np.stack(cached_vecs, axis=0).astype(np.float16),
+            )
+
+            # 1) Prepare: must reuse docs 0, 1 and emit 4 new docs + 1 verify overlap doc = 5 lines across 2 shards (max 3/shard)
+            state = prepare_batch_shards(
+                root=root, data_dir=data_dir, domains=[dom], emb_dir=emb_dir,
+                work_dir=work_dir, dimension=8, max_lines_per_shard=3, verify_overlap_docs=1,
+            )
+            self.assertEqual(state['totals']['reused_docs'], 2)
+            self.assertEqual(state['totals']['new_docs'], 4)
+            self.assertEqual(len(state['shards']), 2)
+
+            # 2) Submit idempotently: calling submit twice must NOT double-upload or double-create batches
+            client = _FakeBatchClient(dim=8)
+            n1 = submit_pending_shards(client, work_dir, state, max_active_batches=5)
+            n2 = submit_pending_shards(client, work_dir, state, max_active_batches=5)
+            self.assertEqual(n1, 2)
+            self.assertEqual(n2, 0)
+            self.assertEqual(client.uploads, 2)
+            self.assertEqual(client.batches_created, 2)
+
+            # 3) Poll + download + merge (including Batch == Native overlap equivalence check!)
+            counts = poll_batches(client, work_dir, state)
+            self.assertEqual(counts['completed'], 2)
+            merged = download_and_merge_completed_domains(client, work_dir, state, cleanup_jsonl=True)
+            self.assertEqual(merged, [dom])
+            self.assertAlmostEqual(state['domains'][dom]['verify_min_cos'], 1.0, places=3)
+
+            idx_npz = np.load(work_dir / 'index' / dom / 'full_docs.npz')
+            self.assertEqual(idx_npz['doc_ids'].tolist(), [f'doc_{i}' for i in range(6)])
+            self.assertEqual(idx_npz['chunk_vectors'].shape, (6, 8))
+            self.assertEqual(idx_npz['chunk_vectors'].dtype, np.float16)
+            self.assertTrue(np.all(idx_npz['valid_mask']))
+            self.assertEqual(make_custom_id('drones', 7, 1), 'd:drones:7:1')
 
 
 if __name__ == '__main__':
