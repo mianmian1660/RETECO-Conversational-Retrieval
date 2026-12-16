@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "mianmian1660",
+  "experiment": "diver-chunkmaxp-prior-rank-fusion",
+  "method": "DIVER full-text chunk MaxP + prior and original-rank fusion (no LLM)",
+  "hardware": "2x RTX 4090 24GB",
+  "commit": "6346f68e20a889dba1e8668f85cbd7f974fef36d",
+  "seed": 42,
+  "config_sha256": "42bfd0186d8a1b4f9bf105392e69a545798027ae73ebded767d5e8827b6eb822",
+  "bundle_sha256": "3eda512fcfeff85f9fb80410d3be5c1770b588261c44b8dfa0c0116567b6ab07"
+}

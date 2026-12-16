@@ -1,0 +1,20 @@
+{
+  "unit_tests": 41,
+  "unit_seconds": 8.015,
+  "unit_exit_code": 0,
+  "real_trec_export": {
+    "queries": 858,
+    "domains": 11,
+    "documents_per_query": 100,
+    "exit_code": 0
+  },
+  "previous_complete_cpu_replay": {
+    "queries": 1286,
+    "baseline_and_primary_comparisons": 2572,
+    "max_metric_error": 0,
+    "primary_dev_ranks_identical": true
+  },
+  "new_resource_policy_tests": "simulated CUDA properties; no real teammate GPU tested",
+  "this_pr_from_scratch_gpu_run": false,
+  "central_scoring": false
+}

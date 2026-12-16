@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "hunterhahaha",
+  "experiment": "mlp-v2-hardgate",
+  "method": "分路硬门控残差 MLP 重排 (词法MaxP+近邻+BGE-small)",
+  "hardware": "RTX 4060 Laptop + CPU",
+  "commit": "76b4b2803b00beda0a0adfc26dc1b0a5439b707e",
+  "seed": 42,
+  "config_sha256": "c711e17f2d961032243f10519865160d34ebea3c07e49ccfd337ec8a678c7696",
+  "bundle_sha256": "d503c52258a5524ff3025d38f46791fd380b43fe89d2d7f35ba6fb64d036fe62"
+}

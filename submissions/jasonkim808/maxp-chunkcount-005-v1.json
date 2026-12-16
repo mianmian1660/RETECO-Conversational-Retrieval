@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "jasonkim808",
+  "experiment": "maxp-chunkcount-005-v1",
+  "method": "DIVER MaxP + chunk-count calibration (alpha 0.005)",
+  "hardware": "A100-PCIE-40GB encoding + CPU replay",
+  "commit": "41875063c4bcf81876ddd58ba7a502ee73673c50",
+  "seed": 42,
+  "config_sha256": "8c307f81016f69f676843b14cb02b51736236516d01ad0ad5ff7b41e8a1ade7a",
+  "bundle_sha256": "43b6db9b3c5dbe3a081d211793a4a2be236a9664f1d5e7a26fd888ed8f914514"
+}

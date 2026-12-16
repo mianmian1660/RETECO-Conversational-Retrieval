@@ -1,63 +1,135 @@
 # RETECO 2a · 多轮对话检索
 
-用户追问时，应该先改写问题，还是让检索器看见更多文档内容？在 11 个领域、507,141 篇文档、858 轮开发集追问上，**收益最大的是把长文档分块，按得分最高的块给文档排序（MaxP）**。
+[官方任务](https://datascienceuibk.github.io/RETECO/task.html) · [数据集](https://huggingface.co/datasets/DataScience-UIBK/RETECO-SemEval2027) · [团队排行榜](https://mianmian1660.github.io/RETECO-Conversational-Retrieval/) · [队员同步与提交](#team)
 
-| 同一评测协议 | 宏 nDCG@10 | Recall@100 | MRR@100 |
-| --- | ---: | ---: | ---: |
-| 全历史 BM25 | 0.43875 | 0.82171 | 0.46364 |
-| DIVER | 0.49076 | 0.92619 | 0.50955 |
-| DIVER + 全文分块（N01） | **0.53714** | **0.94283** | **0.55381** |
+## 1. 任务
 
-N01 相对 DIVER 提高 **0.04638**，对话级 bootstrap 95% 区间为 [0.02650, 0.06751]。至少有一个长相关文档的 336 轮从 0.37627 提高到 0.50064，相关文档全短的 522 轮从 0.55834 降至 0.55243。两组领域构成不同，无法单独归因于长度。方案来自开发集诊断，尚未在隐藏测试集上验证。
+我们参加 SemEval-2027 RETECO 的 Track 2a。给定当前问题、此前的对话和对应领域的英文语料库，系统为**当前这一轮**找出支持回答的文档，按相关性从高到低返回文档 ID。无需生成回答。
 
-<a id="submit-dev"></a>
-## 团队 Dev 排行榜
+> **用户**　什么是光合作用？
+>
+> **助手**　植物通过光合作用将光能转化为化学能。
+>
+> **用户**　那它在晚上还能进行吗？
 
-**[打开网页版排行榜](https://mianmian1660.github.io/RETECO-Conversational-Retrieval/)** · [Markdown 榜](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/tree/leaderboard) · [中央评分日志](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/actions/workflows/central.yml) · [官方数据](https://huggingface.co/datasets/DataScience-UIBK/RETECO-SemEval2027)
+在这个中文示例中，系统需要从历史推断“它”指光合作用，再检索光照条件和光合作用关系的文档。每次追问都要独立排名，即使同一篇文档能支持多轮问答。
 
-在自己的服务器运行模型，向团队仓库提交加密预测。GitHub Actions 统一计算成绩。维护者手动合并后，网页与 Markdown 榜自动更新。首页显示榜首方法、提交人和领先分差。点击总分图中的方法可与榜首逐域对比。网页默认按 nDCG@10 排名。点击顶部指标或表头切换到 [Recall@100 榜](https://mianmian1660.github.io/RETECO-Conversational-Retrieval/?metric=recall) 或 [MRR@100 榜](https://mianmian1660.github.io/RETECO-Conversational-Retrieval/?metric=mrr)，冠军、名次、个人最佳、总分图和 CSV 会一起更新。重复点击当前列名可反向查看，名次不变。逐域对比还可以单独切换指标。首次发布前线上链接可能暂时不可用。
+## 2. 数据
 
-| 步骤 | 成员操作 | 产生的文件 |
-| --- | --- | --- |
-| 开发 | 在方法分支训练、推理并保存代码提交号 | 服务器上的 11 个 TREC 文件 |
-| 提交 | 从最新 main 开成绩分支，运行提交脚本 | Release 上的密文和 PR 中的一份清单 |
-| 预览 | 查看 Actions → Central Dev → Summary | 11 域宏平均，dev-results 中含网页与分域成绩 |
-| 上榜 | 维护者核对结果并手动合并 | main 触发复算，自动发布到 Pages 与 leaderboard 分支 |
+11 个领域共 **507,141 篇文档**。Train 和 Dev 共用各领域的完整语料库，按完整对话划分。下表按领域和轮次统计公开 qrels 中的不同正例文档，整段对话的篇数取各轮并集。
 
-### 1. 先准备数据和环境
+| 划分 | 对话 | 目标轮 | 每轮平均相关篇数 | 单轮范围 | 整段对话最多 |
+|---|---:|---:|---:|---:|---:|
+| Train | 496 | 2,113 | 2.03 | 1–12 | 20 |
+| Dev | 211 | 858 | 1.94 | 1–12 | 19 |
 
-需要团队仓库写权限、Git、Python 3.12、uv、GitHub CLI（gh）。第一次先克隆团队仓库，设置本人的 Git 提交身份。从仓库根目录运行下列命令，下载只在实验服务器进行。个人不需要 workflow 权限。请勿在不受信任或共享账号的机器保存 GitHub 凭据。
+Dev 中有 487 轮只标注了 1 篇相关文档，371 轮标注了多篇。单轮 12 篇是公开数据的观测最大值，官方未公布隐藏集的数量上限。
+
+<details><summary>11 个领域、文档数量和文件用途</summary>
+
+| 领域目录 | 文档数 | 领域目录 | 文档数 |
+|---|---:|---|---:|
+| biology | 57,359 | drones | 16,381 |
+| earth_science | 121,249 | economics | 50,220 |
+| hardware | 26,308 | law | 20,027 |
+| medicalsciences | 23,297 | politics | 16,712 |
+| psychology | 52,835 | robotics | 61,961 |
+| sustainable_living | 60,792 | | |
+
+默认目录为 `~/datasets/reteco/track2_recor/<domain>/`。[数据清单](configs/dev_manifest.json)固定了领域、版本和 Dev 文件指纹。
+
+| 文件 | 用途 |
+|---|---|
+| `documents.jsonl` | 该领域的完整文档库 |
+| `benchmark_train.json`、`benchmark_dev.json` | 对话、历史、当前问题及参考标注 |
+| `qrels_train.txt`、`qrels_dev.txt` | 每轮的二元相关性标注，供训练或评测使用 |
+
+</details>
+
+> **数据边界**　只在 Train 内按完整对话划分训练和验证，固定方法、配置与种子后再评测 Dev。预测时禁止使用当前轮答案、答案推理、gold 标签或文档 ID 规律。原始数据、模型、索引、缓存和明文预测留在实验服务器。
+
+## 3. 怎么评测
+
+[官方规则](https://datascienceuibk.github.io/RETECO/evaluation.html)按轮计算 nDCG@10，先在域内对所有轮取平均，再对 11 个领域等权平均。团队用 GitHub Actions 和 pytrec_eval 统一复算。
+
+| 团队指标 | 回答的问题 |
+|---|---|
+| **nDCG@10**（官方主指标） | 前十名中有多少相关文档，它们排得够靠前吗？ |
+| Recall@100 | 前一百名找回了该轮多少比例的标注相关文档？ |
+| MRR@100 | 第一篇相关文档排在第几名？取名次倒数，前百未命中记零。 |
+
+例如，三篇相关文档排在第 1、80、90 名或第 1、2、3 名，召回率和首篇排名都相同，nDCG@10 会奖励后一种排序。若一轮有 12 篇相关文档，前十全部相关就能得到满分，仍可能漏掉两篇。
+
+<a id="team"></a>
+
+## 4. 队员同步与提交
+
+**先同步 main → 在方法分支开发 → 服务器复现 → 单独提交预测 → 关联代码 PR。** 每次切换分支前检查工作树。正在跑任务的目录保持原样，可在独立克隆中处理提交。
+
+### 第一步　首次配置
+
+准备团队仓库写权限、Git、GitHub CLI、uv 和 Python 3.12。在可信设备上运行 `gh auth login` 并设置本人 Git 身份。共享服务器不要保存个人 GitHub 凭据。
+
+```bash
+git clone https://github.com/mianmian1660/RETECO-Conversational-Retrieval.git
+```
+
+克隆后在团队仓库根目录执行后续命令。用 `git remote get-url origin` 核对目标是上面的团队仓库。
+
+### 第二步　同步并创建方法分支
+
+先用 `git status` 检查并保存未提交工作。将示例中的方法名换成自己的名称。
 
 ```bash
 git switch main
 git pull --ff-only origin main
-python3 src/data/track2.py --split train
+AUTHOR=$(gh api user --jq .login | tr '[:upper:]' '[:lower:]')
+METHOD="method/$AUTHOR-bge"
+git switch -c "$METHOD"
 ```
 
-先在 train 内按完整对话划分训练与验证，固定方法、配置和种子后再准备 dev。下载参数中的冻结文件用于核对领域列表，实验配置另存。已有对应版本的数据可跳过下载。
+已有方法分支时，改用 `git switch "$METHOD"`，再用 `git merge main` 同步主线。Python 实现放在 `src/`，Shell 入口放在 `scripts/`，可公开配置放在 `configs/`。
+
+### 第三步　同步到实验服务器
+
+在开发机用 `git add -- 文件路径` 逐项暂存，核对 `git diff --cached` 后提交并推送。
 
 ```bash
+git commit -m "Add BGE reranking method"
+git push -u origin HEAD
+git rev-parse HEAD
+```
+
+在服务器的团队仓库设置相同的 METHOD 分支名，例如 `METHOD=method/alice-bge`。下面的 `git switch` 在首次使用时会自动跟踪同名远端分支。
+
+```bash
+git fetch origin
+git switch "$METHOD"
+git pull --ff-only origin "$METHOD"
+git rev-parse HEAD
+nvidia-smi
+```
+
+核对两端提交号一致，使用 `CUDA_VISIBLE_DEVICES` 限制到获分配的 GPU。仅在实验服务器下载数据，已有相同版本可跳过。
+
+### 第四步　运行并检查预测
+
+```bash
+python3 src/data/track2.py --split train
+# 在 Train 内完成验证，固定方法、配置和种子后执行下一行
 python3 src/data/track2.py --split dev --freeze configs/frozen_selective.json
 ```
 
-默认数据目录为 `~/datasets/reteco/track2_recor`。各服务器独立设置 GPU 和环境，使用前核对 nvidia-smi 与授权卡号。预测只用当前问题、允许的历史和官方语料，禁止使用当前答案、标签和文档 ID 规律。公开 dev 用于探索性比较，中央复算不能阻止针对公开标签调参。
+下载用的冻结文件只用于核对领域。按方法说明运行实验，把实际配置和预测放在受 Git 忽略的 `runs/<实验名>/` 下，提交前逐项检查。
 
-### 2. 运行自己的算法
+- [ ] 保存实际代码 SHA、硬件、种子和 `config.json`。
+- [ ] 同一目录有 11 个 `<domain>.trec`，覆盖 858 轮。话题 ID 会跨域重复，保留分域文件。
+- [ ] 每轮恰好 100 篇不同的域内文档，名次从 1 到 100，分数有限且严格递减，可用 `101 - rank`。
+- [ ] 每行六列 `<对话ID>_turn_<轮次ID> Q0 <文档ID> <名次> <分数> <方法名>`。
 
-方法代码在独立分支提交，记录真实运行版本。下例使用实验名 `bge-v1`，把配置复制到忽略的 `runs/bge-v1/config.json`，预测放在同目录，每域一个 `<domain>.trec`，例如 `biology.trec`、`drones.trec`。域名及数据版本见[清单](configs/dev_manifest.json)。
+### 第五步　一个实验提交一个成绩 PR
 
-```text
-ex_3025_turn_1 Q0 doc_123 1 100 bge
-ex_3025_turn_1 Q0 doc_456 2 99 bge
-```
-
-以上只示意前两行。六列依次为查询 ID、Q0、文档 ID、名次、分数、方法标识。每轮恰好 100 个不同的本域文档，名次连续，分数有限且严格递减。先确定同分顺序再用 `101-rank` 编码，参见 [write_run](src/common/base.py)。保留原始文件供复核。
-
-### 3. 提交预测，一次一个实验
-
-使用本人账号在可信环境完成 `gh auth login`，确认 `gh auth status` 和 Git 推送都正常。若实验服务器不适合登录，可在那里运行 `submit_dev.py` 而不加 `--upload`，只把密文和清单送到可信设备，按下方手动步骤提交。
-
-下面假设当前 HEAD 是实际实验版本，工作树干净，origin 是团队仓库。切换分支前确保预测与配置位于忽略的 runs 目录。实验名使用小写字母、数字、短横线，不能复用已有编号。
+以下命令适用于可以安全登录 GitHub 且保存着预测的设备。分机操作见下方折叠说明。在干净的方法分支记录实际运行版本，再从最新 main 建成绩分支。实验名用小写字母、数字和短横线，不能重复。按实际情况替换示例参数。
 
 ```bash
 CODE_SHA=$(git rev-parse HEAD)
@@ -69,11 +141,11 @@ bash scripts/submit.sh "$EXP" --runs "runs/$EXP" --config "runs/$EXP/config.json
   --commit "$CODE_SHA" --method "BGE reranker" --hardware "RTX 3090" --seed 42
 ```
 
-脚本会加密、上传、提交一份清单、推送成绩分支并创建 PR。不要手填分数。请在 `--method` 中写明模型和做法，例如 `BGE reranker` 可以写成 `BGE 重排 BM25 候选文档`，把内部编号留给实验名。历史实验的[展示名](configs/dev_method_names.json)按成员及实验编号匹配，不改变原成绩。实验名、账号、硬件、种子、方法、代码版本、配置和密文摘要会公开，请勿填写个人路径、主机名、密码或令牌。
+脚本加密上传预测并开 PR。仅提交 `submissions/<作者>/<实验名>.json`。方法说明、硬件和版本信息将公开，勿填个人路径、主机名或凭据。
 
 <details><summary>分机提交或中途失败怎么办？</summary>
 
-在实验服务器使用同一版本的团队代码，按实际情况替换变量与参数。
+在服务器的方法分支设置 EXP、AUTHOR 和 CODE_SHA，核对实际硬件与参数。下面的命令只生成密文和清单，无需在服务器登录 GitHub。
 
 ```bash
 uv run --no-project --python 3.12 --with pynacl==1.6.2 python src/evaluation/submit_dev.py \
@@ -81,7 +153,7 @@ uv run --no-project --python 3.12 --with pynacl==1.6.2 python src/evaluation/sub
   --commit "$CODE_SHA" --method "BGE reranker" --hardware "RTX 3090" --seed 42
 ```
 
-在可信设备的成绩分支放入输出的两个文件，保持相对路径。只执行尚未成功的步骤，已上传的密文不要覆盖。
+在可信设备按第 5 步设置同名变量并创建成绩分支，跳过 submit.sh。只转移生成的密文和清单，保持相对路径。只执行尚未成功的步骤，已上传的密文不要覆盖。
 
 ```bash
 FILE="submissions/$AUTHOR/$EXP.json"
@@ -98,127 +170,17 @@ gh pr create --base main --title "Dev $AUTHOR/$EXP" --body "请核对中央复�
 
 </details>
 
-### 4. 查看成绩与审核
+### 第六步　关联代码 PR 并核对复算
 
-- 成绩分支名必须以 `score/` 开头。Dev tests 成功后由 main 上的工作流触发评分。打开 [Actions](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/actions) 中对应的 **Central Dev** 运行，在 Summary 核对 PR 编号与最新提交号。普通 Dev tests 通过只代表基础测试成功。未出现中央复算、复算失败或提交混入代码时，请勿合并。
-- 评分读取固定版本语料内的 qrels，以 pytrec_eval 计算各轮分数，先取域内均值，再等权平均 11 域。按未舍入的 nDCG@10 降序排名，同分并列。Recall@100、MRR@100 为辅助指标。硬件、种子和配置由成员声明。
-- 维护者检查提交人与清单目录、实验说明、代码版本和结果后手动合并。等待 main 的 score、publish、pages 成功再刷新排行榜。原 [v1 自报记录](leaderboard/submissions/) 单独保留。历史 N01 等实验在新榜使用原始排名重新计算。
-- 评分在团队仓库标准 Linux Runner 上执行。密文通过公开的 dev-inbox-v2 预发布暂存，私钥只放在受保护的 dev-scoring 环境中。请勿直接上传原始 TREC。只允许可信维护者修改评分逻辑、工作流和环境策略。普通代码 PR 无需读取私钥。
-- 评分器只从成绩 PR 读取一份 JSON，不执行其分支代码。原始预测最多 32 MiB，压缩加密后最多 8 MiB。合并后由 leaderboard 分支保存带 HMAC 的 verified.json。旧记录和签名核验一致时复用该次中央结果。密文暂不自动删除，避免影响失败重试和重建。请在服务器保留原预测，密钥丢失时需重新提交。
-- 新仓库部署需重新配对公钥与私钥、创建 dev-inbox-v2 预发布、将 Pages 来源设为 GitHub Actions，并限制 dev-scoring 和 github-pages 环境仅允许 main。不要复制现有私钥。
+从方法分支向 main 单独开代码 PR，附配置、复现命令和成绩 PR 链接。成绩 PR 只含一份清单，保留历史记录。下一次开发从第二步开始。
 
-## 展示与分工
+维护者先检查 Dev tests，再到 [Central Dev](https://github.com/mianmian1660/RETECO-Conversational-Retrieval/actions/workflows/central.yml) 核对 PR 编号、最新提交号和复算结果。复算成功后手动合并。等待 main 的 score、publish、pages 成功后查看[团队排行榜](https://mianmian1660.github.io/RETECO-Conversational-Retrieval/)。
 
-| 要讲清的问题 | 实验发现 | 阅读入口 |
-| --- | --- | --- |
-| 预算只够改写一半追问，选哪些？ | 逻辑回归 0.42885，高于随机 0.39953，低于该阶段全历史 BM25 0.43787 | [选择策略](src/common/selection.py) · [代码导读](docs/代码导读.md) |
-| 课内方法怎样与预训练模型比较？ | 十五方案统一计分，DIVER 领先混合召回 0.48220 和 Qwen 重排 0.44264 | [课内实现](docs/十五方案课内实现.md) · [GPU 方法](docs/十五方案GPU代码说明.md) |
-| 全文分块有什么代价？ | 向量数增加 6.50%，新增建索引约 22 分钟，热查询约 38 毫秒 | [分块](src/retrieval/round2_chunks.py) · [检索](src/retrieval/round2_search.py) |
-| 继续改写还有用吗？ | N04 三个种子都保留原问。N05 与 N01 组合为 0.53782，仅多 0.00068，未单独检验显著性 | [训练代码](src/methods/round2_learning.py) · [44 个动作审阅](docs/十五方案实验结果.md#固定样本人工审阅44个动作已完成) |
-| 分数是否可靠？ | 341 个方法与领域组合独立复算，逐查询三指标最大误差为 0 | [评测说明](docs/十五方案评测核心代码说明.md) · [完整对照表](docs/十五方案实验结果.md#第二轮五方案结果) |
+## 5. 目录与资料
 
-选择性改写与后续实验的 BM25 分数按各自协议报告，跨阶段不直接作差。报告中的历史提交号用于标识原实验版本，本仓库从整理后的快照开始。
-
-最新五方案见 [配置](configs/round2_five.json) 和 [执行说明](src/README.md)。完整复跑依赖先前的索引、数据和模型，仓库只提供源码、配置与汇总结果。
-
-## 目录结构
-
-```
-├── README.md
-├── configs/               固定参数与冻结配置（JSON，入库）
-├── scripts/               15 个 shell 入口
-├── src/                   Python 实现，按职能分类
-│   ├── common/            数据边界、指纹、BM25、run 读写；同预算选择
-│   ├── data/              服务器取数、取模型
-│   ├── methods/           方法实现与改写生成（M01–M07 / M08–M15）
-│   ├── retrieval/         检索、索引、RM3 校准、基线重算、重检索
-│   ├── policy/            冻结前后策略拟合与计时
-│   ├── evaluation/        独立审计、指标复核、报告、诊断
-│   └── pipeline/          依赖图编排、任务账本、冻结、复现
-├── tests/                 合成不变量测试
-├── vendor/                上游快照（starter kit、ConvSearch-R1 推理入口）
-└── docs/                  关键文档入库，过程文档仅本地
-```
-
-入口清单见 [src/README.md](src/README.md) 与 [scripts/README.md](scripts/README.md)。
-
-## 入口
-
-| 工作 | 入口 |
-| --- | --- |
-| 固定参数、试点路线、最终冻结 | `configs/selective.json`、`configs/pilot_decision.json`、`configs/frozen_selective.json` |
-| 十五方案冻结配置 | `configs/method_sweep.json` |
-| 实际计时协议 | `configs/timing.json` |
-| 服务器环境和资源准备 | `scripts/bootstrap_server.sh`、`scripts/fetch_jdk.sh`、`src/data/track2.py`、`src/data/model_ranges.py` |
-| 完整对话小批与两域试点 | `scripts/run_pilot_rewrites.sh` |
-| 全域 train 与内部验证 | `scripts/run_expanded_train.sh` |
-| 最终 dev、策略、案例、核验和计时 | `scripts/run_final.sh` |
-| 模型生成、重新检索计分 | `src/methods/rewrite.py`、`src/retrieval/rescore.py` |
-| 逻辑回归与同预算策略 | `src/common/selection.py`、`src/policy/final.py` |
-| 全域实际计时 | `scripts/run_all_timing.sh`、`src/policy/benchmark.py`、`src/evaluation/timing.py` |
-| 格式、完整分母与独立指标核验 | `src/evaluation/validate_runs.py`、`src/evaluation/metrics.py` |
-| 真实案例与选择错误 | `src/evaluation/cases.py`、`src/evaluation/selection_errors.py` |
-| 十五方案全流程编排 | `src/pipeline/orchestrate.py`（任务账本 `src/pipeline/ledger.py`） |
-| 冻结与复现 | `src/pipeline/freeze.py`、`src/pipeline/reproduce.py` |
-| 固定上游来源与许可 | `vendor/UPSTREAM.md` |
-| 代码导读与讲解抓手 | [docs/代码导读.md](docs/代码导读.md) |
-
-合成不变量测试在 `tests/`，核验对话隔离、精确预算、dev 标签不参与选择及 TREC 输出一致性。
-
-想按数据流读代码、或准备答辩讲解分工，从[代码导读](docs/代码导读.md)开始。
-
-## 在本地验证
-
-安装 uv 后，从仓库根目录运行下面的合成测试，无需 GPU、语料或模型。
-
-```bash
-uv run --no-project --python 3.12 --with scikit-learn==1.5.1 --with numpy==1.26.4 --with scipy==1.13.1 --with pytrec-eval-terrier==0.5.11 --with pynacl==1.6.2 python -m unittest discover -s tests
-```
-
-## 复跑
-
-检索使用项目 .venv。生成环境默认使用 .venv-generation/bin/python，可通过 GENERATION_PYTHON 指定已安装模型依赖的解释器。运行前用 nvidia-smi 核对可用 GPU，并检查脚本和配置中的卡号。
-
-所有命令都在**仓库根目录**执行（round-1 代码使用 `configs/`、`vendor/` 的 cwd 相对路径）。在服务器已有记录环境下，使用新目录重跑：
-
-```bash
-REPRO_ROOT="runs/reproduce-$(date -u +%Y%m%dT%H%M%SZ)"
-bash scripts/run_expanded_train.sh "$REPRO_ROOT/train"
-bash scripts/run_final.sh "$REPRO_ROOT/final" "$REPRO_ROOT/train"
-```
-
-只重跑最终评测时，可把第二个脚本的训练路径设为原产物 `runs/expanded/train`。最终 dev 产物在 `runs/final/dev/`，每域实际计时在 `runs/final/timing_all_domains/`，汇总为其中的 `summary.json`。
-
-十五方案全流程（依赖图与任务账本）在服务器执行：
-
-```bash
-.venv/bin/python src/pipeline/orchestrate.py --root runs/method-sweep-20261202
-```
-
-## 工作约定
-
-- 数据、qrels、模型、索引、缓存、run 文件留在服务器，不入 Git。
-- 本轮十五方案实验仅使用物理 RTX 4090 **2、3**，每个作业记录 `nvidia-smi` 并绑定 `CUDA_VISIBLE_DEVICES`。旧实验脚本的历史卡号不构成本轮授权。
-- 五方案由前期 dev 观察提出，内部验证按完整对话划分。当前轮 answer、gold、答案推理不进入查询、提示或特征。
-- 官方基线与本组实测分开标注；数字可追溯到源码提交、配置、TREC 文件和完整 qrels。支持或否定假设都保留真实结果。
-
-## 文档
-
-入库的 6 份关键文档：
-
-- [项目资料](docs/项目资料.md)——任务定义、数据与评估、方法候选、论文与路线
-- [代码导读](docs/代码导读.md)——按数据流读代码、答辩讲解分工
-- [十五方案实验结果](docs/十五方案实验结果.md)——主表、区间、消融、成本、修复记录
-- [十五方案课内实现](docs/十五方案课内实现.md)——M01–M07 可讲解核心
-- [十五方案GPU代码说明](docs/十五方案GPU代码说明.md)——预训练模型迁移与复跑入口
-- [十五方案评测核心代码说明](docs/十五方案评测核心代码说明.md)——数据与评测模块讲解
-
-
-## 资料
-
-任务说明、数据格式、课程背景与论文调研见[项目资料](docs/项目资料.md)。课程展示时间、正式报告与成员分工以团队和教师后续确认信息为准。
-
-- [RETECO 官方任务](https://datascienceuibk.github.io/RETECO/)
-- [官方数据](https://huggingface.co/datasets/DataScience-UIBK/RETECO-SemEval2027)
-- [官方 starter kit](https://github.com/DataScienceUIBK/RETECO)
-- [ConvSearch-R1 论文](https://aclanthology.org/2025.emnlp-main.1349/)
+| 入口 | 内容 |
+|---|---|
+| [src](src/) · [scripts](scripts/) · [configs](configs/) | 方法实现、运行入口、实验配置 |
+| [项目资料](docs/项目资料.md) · [代码导读](docs/代码导读.md) | 任务背景、代码结构和分工 |
+| [课内方法](docs/十五方案课内实现.md) · [GPU 方法](docs/十五方案GPU代码说明.md) · [评测实现](docs/十五方案评测核心代码说明.md) | 方法细节与复现 |
+| [官方 Starter Kit](https://github.com/DataScienceUIBK/RETECO) · [上游版本](vendor/UPSTREAM.md) | 官方基线与依赖来源 |
