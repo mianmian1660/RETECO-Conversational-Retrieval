@@ -1,0 +1,10 @@
+{
+  "schema": "retrieval25-queue-driver-v1",
+  "method_commit": "b117cb55c79e85cafaa74d07f526a485d8e16c79",
+  "guard_commit": "85f385fcd083ffc6c4ac05f9b97706325451fb3f",
+  "files": {
+    "docs/retrieval25_queue_driver.md": "247380970fad66f7695c774a3be34a448e5cdeed62c1b9533255504a1e88a451",
+    "src/pipeline/retrieval25_queue_driver.py": "0316e51c00111ee5263673cc4726721297c59d209b7c215b1419de9f0ad67a79",
+    "tests/test_retrieval25_queue_driver.py": "52465da4fd7d0db512c1473b7d1715f6e9ddba46e10eaed6fe07dad3d73b548e"
+  }
+}

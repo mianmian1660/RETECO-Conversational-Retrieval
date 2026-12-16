@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "hunterhahaha",
+  "experiment": "mlp-v3-q37-fuse",
+  "method": "MLP v3 + LightGBM 融合重排 (Qwen3.7 Emb+Rerank Top40 + 跨轮记忆)",
+  "hardware": "CPU + Bailian API (Qwen3.7 Emb+Rerank)",
+  "commit": "421ef0f0428797108e2fb4cfc115d621ab83548a",
+  "seed": 42,
+  "config_sha256": "69ffe21bf126ce215683b5d3a8824dbff7d2979663748ed8e9b4c32fc1fa209c",
+  "bundle_sha256": "bca8b3763c3c076f7ba1eefdd650c88dfc9920bb839512367d293f3e525cb611"
+}
