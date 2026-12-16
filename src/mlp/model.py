@@ -226,6 +226,82 @@ class GatedDualMLP(nn.Module):
         return scores
 
 
+class SetRankMLP(nn.Module):
+    """Listwise Cross-Candidate Self-Attention Reranker (SetRank) over all K candidates.
+
+    Unlike pointwise MLPs/GBDTs that score each candidate independently, SetRank applies
+    pre-norm Multi-Head Self-Attention across the K=100 candidate list so every document
+    directly compares itself against competing candidates in the same query.
+    """
+
+    def __init__(
+        self,
+        input_dim: int,
+        d_model: int = 64,
+        n_heads: int = 4,
+        n_layers: int = 2,
+        dropout: float = 0.25,
+        residual: bool = False,
+        learn_anchor_scale: bool = True,
+    ):
+        super().__init__()
+        self.residual = residual
+        self.d_model = int(d_model)
+        eff_heads = max(1, min(int(n_heads), self.d_model))
+        while self.d_model % eff_heads != 0 and eff_heads > 1:
+            eff_heads -= 1
+
+        self.in_proj = nn.Sequential(
+            nn.Linear(input_dim, self.d_model),
+            nn.LayerNorm(self.d_model),
+            nn.GELU(),
+            nn.Dropout(dropout),
+        )
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=self.d_model,
+            nhead=eff_heads,
+            dim_feedforward=self.d_model * 2,
+            dropout=dropout,
+            activation='gelu',
+            batch_first=True,
+            norm_first=True,
+        )
+        self.encoder = nn.TransformerEncoder(
+            encoder_layer,
+            num_layers=max(1, int(n_layers)),
+            enable_nested_tensor=False,
+        )
+        self.out_norm = nn.LayerNorm(self.d_model)
+        self.out_head = nn.Linear(self.d_model, 1)
+
+        if residual:
+            nn.init.zeros_(self.out_head.weight)
+            nn.init.zeros_(self.out_head.bias)
+            if learn_anchor_scale:
+                self.raw_anchor_scale = nn.Parameter(torch.tensor(0.54132485))
+            else:
+                self.register_buffer('raw_anchor_scale', torch.tensor(0.54132485))
+            self.learn_anchor_scale = learn_anchor_scale
+        else:
+            self.raw_anchor_scale = None
+            self.learn_anchor_scale = False
+
+    @property
+    def anchor_scale(self) -> torch.Tensor:
+        if not self.residual:
+            return torch.tensor(0.0)
+        return F.softplus(self.raw_anchor_scale) if self.learn_anchor_scale else torch.ones_like(self.raw_anchor_scale)
+
+    def forward(self, x: torch.Tensor, anchor: torch.Tensor = None) -> torch.Tensor:
+        h = self.in_proj(x)  # (B, K, d_model)
+        h = self.encoder(h)  # (B, K, d_model)
+        delta = self.out_head(self.out_norm(h)).squeeze(-1)  # (B, K)
+        if self.residual:
+            assert anchor is not None, 'SetRankMLP with residual=True requires anchor'
+            return self.anchor_scale * anchor + delta
+        return delta
+
+
 def build_model(
     arch: str,
     input_dim: int,
@@ -262,5 +338,17 @@ def build_model(
             vector_gate=vector_gate,
             mask_cross_history=mask_cross_history,
             dual_head=dual_head,
+        )
+    if arch == 'setrank':
+        d_model = hidden_dims[0] if hidden_dims else 64
+        n_layers = len(hidden_dims) if hidden_dims else 2
+        return SetRankMLP(
+            input_dim=input_dim,
+            d_model=d_model,
+            n_heads=4,
+            n_layers=n_layers,
+            dropout=dropout,
+            residual=residual,
+            learn_anchor_scale=learn_anchor_scale,
         )
     raise ValueError(f'Unknown arch: {arch}')

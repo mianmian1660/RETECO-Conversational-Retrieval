@@ -1212,6 +1212,321 @@ class BailianRerankTests(unittest.TestCase):
             self.assertTrue(np.all(idx_npz['valid_mask']))
             self.assertEqual(make_custom_id('drones', 7, 1), 'd:drones:7:1')
 
+    def test_build_hybrid_pool_end_to_end_and_sidecar_alignment(self):
+        from mlp.build_hybrid_pool import (
+            V4_Q37_EMB_SESSION_SCHEMA,
+            V4_RET_SCHEMA,
+            build_domain_hybrid,
+            compute_v4_q37_emb_session_features,
+            write_sidecar_meta,
+        )
+        from mlp.extract_bailian_emb import build_sidecar_schema as build_q37_emb_schema
+
+        rng = np.random.default_rng(123)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            data_dir = base / 'data'
+            dom = 'tiny'
+            (data_dir / dom).mkdir(parents=True)
+            root = base / 'mlp-v4-hybrid'
+            full_idx_dir = base / 'full_index'
+            q_emb_dir = base / 'q_emb'
+            (full_idx_dir / dom).mkdir(parents=True)
+            (q_emb_dir / dom / 'raw_embeddings').mkdir(parents=True)
+
+            # 12 docs; only doc_0..doc_3 match BM25, while doc_9 matches dense query strongly with 0 lexical overlap
+            docs = []
+            for i in range(12):
+                txt = f'alpha topic document {i} with shared terms' if i < 4 else f'unrelated filler {i}'
+                if i == 9:
+                    txt = 'semantic match without exact lexical overlap'
+                docs.append({'doc_id': f'doc_{i}', 'content': txt})
+            (data_dir / dom / 'documents.jsonl').write_text(
+                '\n'.join(json.dumps(d) for d in docs) + '\n', encoding='utf-8'
+            )
+
+            train_convs = [{
+                'id': 'c1',
+                'turns': [
+                    {'turn_id': 1, 'query': 'alpha topic', 'conversation_history': ''},
+                    {'turn_id': 2, 'query': 'more details', 'conversation_history': 'User: alpha topic\nAssistant: info'},
+                ],
+            }]
+            dev_convs = [{
+                'id': 'c2',
+                'turns': [
+                    {'turn_id': 1, 'query': 'alpha topic', 'conversation_history': ''},
+                ],
+            }]
+            (data_dir / dom / 'benchmark_train.json').write_text(json.dumps(train_convs), encoding='utf-8')
+            (data_dir / dom / 'benchmark_dev.json').write_text(json.dumps(dev_convs), encoding='utf-8')
+            (data_dir / dom / 'qrels_train.txt').write_text(
+                'c1_turn_1 0 doc_9 2\nc1_turn_2 0 doc_0 1\n', encoding='utf-8'
+            )
+
+            # Create full_docs.npz (unit vectors, dim=8; doc_9 aligns with e0)
+            vecs = rng.normal(size=(12, 8)).astype(np.float32)
+            vecs[9] = np.array([10.0, 0, 0, 0, 0, 0, 0, 0], dtype=np.float32)
+            vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)
+            np.savez(
+                full_idx_dir / dom / 'full_docs.npz',
+                doc_ids=np.asarray([f'doc_{i}' for i in range(12)], dtype=str),
+                chunk_offsets=np.arange(13, dtype=np.int32),
+                chunk_vectors=vecs.astype(np.float16),
+                valid_mask=np.ones(12, dtype=bool),
+            )
+
+            # Query embeddings pointing strongly to e0 (doc_9)
+            q_tr = np.zeros((2, 7, 8), dtype=np.float32)
+            q_tr[:, :, 0] = 1.0
+            q_tr_mask = np.ones((2, 7), dtype=bool)
+            q_tr_mask[0, 2:] = False
+            np.savez(
+                q_emb_dir / dom / 'raw_embeddings/train_queries.npz',
+                topics=np.asarray(['c1_turn_1', 'c1_turn_2'], dtype=str),
+                vectors=q_tr.astype(np.float16),
+                valid_mask=q_tr_mask,
+            )
+            q_dv = np.zeros((1, 7, 8), dtype=np.float32)
+            q_dv[:, :, 0] = 1.0
+            q_dv_mask = np.ones((1, 7), dtype=bool)
+            q_dv_mask[0, 2:] = False
+            np.savez(
+                q_emb_dir / dom / 'raw_embeddings/dev_queries.npz',
+                topics=np.asarray(['c2_turn_1'], dtype=str),
+                vectors=q_dv.astype(np.float16),
+                valid_mask=q_dv_mask,
+            )
+
+            write_sidecar_meta(root, 'q37_emb_flash', build_q37_emb_schema('q37f'))
+            write_sidecar_meta(root, 'v4_ret', V4_RET_SCHEMA)
+            write_sidecar_meta(root, 'v4_q37_emb_session', V4_Q37_EMB_SESSION_SCHEMA)
+
+            build_domain_hybrid(
+                data_dir=data_dir, root=root, domain=dom, splits=['train', 'dev'],
+                full_index_dir=full_idx_dir, query_emb_dir=q_emb_dir,
+                lexical_cache=base / 'lex', backend='starter', depth=6,
+                retrieval_depth=12, device=torch.device('cpu'), semantic_encoder=None,
+            )
+
+            # Verify dense-only doc_9 enters the hybrid top-6 pool even with 0 lexical overlap!
+            with np.load(root / 'mlp_data' / dom / 'train.npz') as tr_npz:
+                self.assertIn(9, tr_npz['candidates'][0].tolist())
+            with np.load(root / 'mlp_data' / dom / 'dev.npz') as dv_npz:
+                self.assertNotIn('labels', dv_npz.files)
+                self.assertNotIn('ideal_dcg10', dv_npz.files)
+
+            # Verify sidecar loading via dataset.py succeeds with strict hash/topic alignment
+            ds_tr = load_split_dataset(
+                root, [dom], 'train',
+                extra_features=['q37_emb_flash', 'v4_ret', 'v4_q37_emb_session'],
+                add_gate_context=True,
+            )
+            ds_dv = load_split_dataset(
+                root, [dom], 'dev',
+                extra_features=['q37_emb_flash', 'v4_ret', 'v4_q37_emb_session'],
+                add_gate_context=True,
+            )
+            self.assertEqual(len(ds_tr['feature_names']), len(ds_dv['feature_names']))
+            self.assertIn('ret_rrf_score', ds_tr['feature_names'])
+            self.assertIn('q37f_full_maxp', ds_tr['feature_names'])
+            self.assertIn('sess_prev1_q37f_sim', ds_tr['feature_names'])
+
+            # Verify strict causality of v4_q37_emb_session (T1 = 0, T2 sees T1)
+            sess_tr = np.load(root / 'extra_features/v4_q37_emb_session' / dom / 'train.npz')['features']
+            self.assertTrue(np.allclose(sess_tr[0, :, :3], 0.0))
+            self.assertGreater(float(sess_tr[1, :, 0].max()), 0.5)
+
+    def test_incremental_rerank_reuse_and_scores_blend_funnel(self):
+        from mlp.extract_bailian_rerank import (
+            DEFAULT_RERANK_INSTRUCT,
+            DEFAULT_RERANK_MODEL,
+            extract_domain_rerank,
+        )
+
+        class _CountingRerankClient:
+            def __init__(self):
+                self.total_tokens = 0
+                self.total_requests = 0
+                self.skipped_docs = 0
+                self.calls = []  # list of (query, docs)
+
+            def rerank(self, query: str, documents: list, instruct: str = ''):
+                self.total_requests += 1
+                self.total_tokens += 50 * len(documents)
+                self.calls.append((query, list(documents)))
+                # Return deterministic score 0.77 for newly scored docs
+                return np.full(len(documents), 0.77, dtype=np.float32), np.ones(len(documents), dtype=bool)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            dom = 'tiny'
+            data_dir = base / 'data'
+            (data_dir / dom).mkdir(parents=True)
+
+            docs = [{'doc_id': f'd{i}', 'content': f'content for document {i}'} for i in range(6)]
+            (data_dir / dom / 'documents.jsonl').write_text(
+                '\n'.join(json.dumps(d) for d in docs) + '\n', encoding='utf-8'
+            )
+            convs = [{
+                'id': 'c1',
+                'turns': [
+                    {'turn_id': 1, 'query': 'first q', 'conversation_history': ''},
+                    {'turn_id': 2, 'query': 'second q', 'conversation_history': 'User: first q'},
+                ],
+            }]
+            (data_dir / dom / 'benchmark_train.json').write_text(json.dumps(convs), encoding='utf-8')
+            (data_dir / dom / 'benchmark_dev.json').write_text(json.dumps(convs[:1]), encoding='utf-8')
+
+            # Old v2 root: candidates are [0,1,2,3], top-3 scored are [0,1,2] with known scores
+            v2_root = base / 'v2'
+            v2_mlp = v2_root / 'mlp_data' / dom
+            v2_mlp.mkdir(parents=True)
+            v2_rr = v2_root / 'extra_features/q37_rerank_top3' / dom / 'raw_rerank'
+            v2_rr.mkdir(parents=True)
+            (v2_mlp / 'document_ids.json').write_text(json.dumps([f'd{i}' for i in range(6)]), encoding='utf-8')
+            old_cands = np.array([[0, 1, 2, 3], [0, 1, 2, 3]], dtype=np.int32)
+            np.savez(
+                v2_mlp / 'train.npz',
+                candidates=old_cands,
+                bm25_raw=np.ones((2, 4), dtype=np.float32),
+                depths=np.array([0, 1], dtype=np.int32),
+            )
+            np.savez(
+                v2_rr / 'train_full.npz',
+                topics=np.asarray(['c1_turn_1', 'c1_turn_2']),
+                top_positions=np.array([[0, 1, 2], [0, 1, 2]], dtype=np.int32),
+                scores=np.array([[0.91, 0.82, 0.73], [0.61, 0.52, 0.43]], dtype=np.float32),
+                valid_mask=np.ones((2, 3), dtype=bool),
+                model=np.asarray(DEFAULT_RERANK_MODEL),
+                instruct=np.asarray(DEFAULT_RERANK_INSTRUCT),
+            )
+            np.savez(
+                v2_rr / 'train_curr.npz',
+                topics=np.asarray(['c1_turn_1', 'c1_turn_2']),
+                top_positions=np.array([[0, 1, 2], [0, 1, 2]], dtype=np.int32),
+                scores=np.array([[0.91, 0.82, 0.73], [0.55, 0.44, 0.33]], dtype=np.float32),
+                valid_mask=np.ones((2, 3), dtype=bool),
+                model=np.asarray(DEFAULT_RERANK_MODEL),
+                instruct=np.asarray(DEFAULT_RERANK_INSTRUCT),
+            )
+
+            # New v4 hybrid root:
+            # Query 0 (T1): candidates [0, 1, 5, 4]; funnel selects [0, 1, 5] -> d0 & d1 reused, ONLY d5 sent!
+            # Query 1 (T2): candidates [0, 1, 2, 5]; funnel selects [0, 1, 2] -> ALL 3 reused, 0 API calls!
+            v4_root = base / 'v4'
+            v4_mlp = v4_root / 'mlp_data' / dom
+            v4_mlp.mkdir(parents=True)
+            (v4_mlp / 'document_ids.json').write_text(json.dumps([f'd{i}' for i in range(6)]), encoding='utf-8')
+            new_cands = np.array([[0, 1, 5, 4], [0, 1, 2, 5]], dtype=np.int32)
+            np.savez(
+                v4_mlp / 'train.npz',
+                candidates=new_cands,
+                bm25_raw=np.ones((2, 4), dtype=np.float32),
+                depths=np.array([0, 1], dtype=np.int32),
+            )
+            rows_meta = [
+                {'topic': 'c1_turn_1', 'conversation': 'c1', 'depth': 0, 'domain': dom},
+                {'topic': 'c1_turn_2', 'conversation': 'c1', 'depth': 1, 'domain': dom},
+            ]
+            (v4_mlp / 'train.rows.json').write_text(json.dumps(rows_meta), encoding='utf-8')
+            (v4_root / dom / 'train').mkdir(parents=True)
+            (v4_root / dom / 'train/m1_oof.scores.json').write_text(json.dumps({
+                'c1_turn_1': {'d0': 4.0, 'd1': 3.0, 'd5': 2.0, 'd4': 1.0},
+                'c1_turn_2': {'d0': 4.0, 'd1': 3.0, 'd2': 2.0, 'd5': 1.0},
+            }), encoding='utf-8')
+
+            client = _CountingRerankClient()
+            out_dir = v4_root / 'extra_features/q37_rerank_top3'
+            extract_domain_rerank(
+                domain=dom,
+                mlp_data_root=v4_mlp.parent,
+                emb_dir=v4_root / 'extra_features/q37_emb_flash',
+                data_dir=data_dir,
+                out_dir=out_dir,
+                splits=['train'],
+                views=['full', 'curr'],
+                client=client,
+                model=DEFAULT_RERANK_MODEL,
+                instruct=DEFAULT_RERANK_INSTRUCT,
+                top_k=3,
+                funnel_mode='scores_blend',
+                funnel_methods=['m1'],
+                funnel_weights=[1.0],
+                reuse_rerank_dir=v2_root / 'extra_features/q37_rerank_top3',
+                reuse_base_root=v2_root,
+                workers=1,
+            )
+
+            # Only 1 single API call total (Query 0 full view, ONLY 1 delta doc 'content for document 5')!
+            # Query 1 full/curr had 100% reuse (0 calls), Query 0 curr reused T1 from full (0 calls)!
+            self.assertEqual(client.total_requests, 1)
+            self.assertEqual(len(client.calls[0][1]), 1)
+            self.assertEqual(client.calls[0][1][0], 'content for document 5')
+
+            with np.load(out_dir / dom / 'raw_rerank/train_full.npz') as rf:
+                np.testing.assert_allclose(rf['scores'][0], [0.91, 0.82, 0.77], atol=1e-5)
+                np.testing.assert_allclose(rf['scores'][1], [0.61, 0.52, 0.43], atol=1e-5)
+            with np.load(out_dir / dom / 'raw_rerank/train_curr.npz') as rc:
+                np.testing.assert_allclose(rc['scores'][0], [0.91, 0.82, 0.77], atol=1e-5)
+                np.testing.assert_allclose(rc['scores'][1], [0.55, 0.44, 0.33], atol=1e-5)
+
+    def test_v4_rich_loo_prf_causality_and_setrank_equivariance(self):
+        from mlp.build_v4_rich import compute_v4_rich_features
+        from mlp.model import build_model
+
+        rng = np.random.default_rng(7)
+        # 6 docs with distinct unit vectors; doc 0 & 1 share direction e0, doc 2 is e1
+        vecs = np.eye(6, dtype=np.float32)
+        vecs[1] = np.array([0.8, 0.6, 0, 0, 0, 0], dtype=np.float32)
+        offsets = np.arange(7, dtype=np.int32)
+        rows = [
+            {'topic': 'c1_t2', 'conversation': 'c1', 'depth': 1},  # out of order on purpose!
+            {'topic': 'c1_t1', 'conversation': 'c1', 'depth': 0},
+        ]
+        cands = np.array([[0, 1, 2, 3, 4], [0, 1, 2, 3, 4]], dtype=np.int32)
+        depths = np.array([1, 0], dtype=np.int32)
+        rr_feats = np.zeros((2, 5, 6), dtype=np.float32)
+        # T1 (row 1): doc 0 is #1 Rerank (score 0.95), doc 1 is #2 (score 0.80), doc 2 is #3 (score 0.40)
+        rr_feats[1, :3, 0] = [0.95, 0.80, 0.40]
+        rr_feats[1, :3, 1] = [2.94, 1.39, -0.41]
+        rr_feats[1, :3, 2] = 1.0
+        rr_feats[1, :3, 3] = [0.95, 0.80, 0.40]
+        rr_feats[1, :3, 4] = [2.94, 1.39, -0.41]
+        # T2 (row 0): doc 2 is #1
+        rr_feats[0, :3, 0] = [0.30, 0.50, 0.90]
+        rr_feats[0, :3, 1] = [-0.85, 0.0, 2.20]
+        rr_feats[0, :3, 2] = 1.0
+        rr_feats[0, :3, 3] = [0.30, 0.50, 0.90]
+        rr_feats[0, :3, 4] = [-0.85, 0.0, 2.20]
+
+        ret_mm = np.ones((2, 5), dtype=np.float32) * 0.5
+        w_cnt = np.array([500, 2400, 100, 100, 100, 100], dtype=np.int32)
+        c_cnt = np.array([2000, 9000, 500, 500, 500, 500], dtype=np.int32)
+
+        rich = compute_v4_rich_features(rows, cands, depths, rr_feats, ret_mm, w_cnt, c_cnt, offsets, vecs)
+        self.assertEqual(rich.shape, (2, 5, 24))
+        self.assertTrue(np.isfinite(rich).all())
+        # Strict LOO: on T1 (row 1), doc 0 (#1) must compare to doc 1 (#2, cos=0.8), NOT itself (1.0)!
+        self.assertAlmostEqual(float(rich[1, 0, 13]), 0.8, places=5)
+        # Truncation ratio: doc 1 (2400 words) -> 1200/2400 = 0.5 and was_truncated = 1.0
+        self.assertAlmostEqual(float(rich[1, 1, 10]), 0.5, places=5)
+        self.assertEqual(float(rich[1, 1, 11]), 1.0)
+        # Strict causality: T1 (row 1) has exact 0.0 for cross-turn cols 17..19; T2 (row 0) sees T1's #1 doc (doc 0, e0)
+        self.assertTrue(np.allclose(rich[1, :, 17:20], 0.0))
+        self.assertAlmostEqual(float(rich[0, 0, 17]), 1.0, places=5)  # doc 0 == T1 top1
+        self.assertAlmostEqual(float(rich[0, 1, 17]), 0.8, places=5)  # doc 1 cos with e0 = 0.8
+
+        # SetRankMLP permutation equivariance: permuting candidate order permutes scores identically
+        model = build_model('setrank', input_dim=16, hidden_dims=(32, 32), dropout=0.0, residual=False)
+        model.eval()
+        x = torch.as_tensor(rng.normal(size=(2, 8, 16)).astype(np.float32))
+        perm = torch.tensor([3, 0, 7, 1, 5, 2, 6, 4])
+        with torch.no_grad():
+            s1 = model(x)
+            s2 = model(x[:, perm, :])
+        self.assertTrue(torch.allclose(s1[:, perm], s2, atol=1e-5))
+
 
 if __name__ == '__main__':
     unittest.main()

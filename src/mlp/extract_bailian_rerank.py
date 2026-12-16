@@ -74,6 +74,90 @@ def query_wise_zscore(scores: np.ndarray) -> np.ndarray:
     return np.where(std > 1e-8, (arr - mean) / safe, 0.0).astype(np.float32)
 
 
+def load_scores_blend_matrix(
+    root: Path,
+    domain: str,
+    split: str,
+    topics: list,
+    candidates: np.ndarray,
+    doc_ids_all: list,
+    methods: list,
+    weights: list = None,
+) -> np.ndarray:
+    """Build per-query Z-scored blend matrix (N_q, K_pool) from Stage-1 `.scores.json` runs.
+
+    For `train`, strictly loads `<method>_oof.scores.json` (zero in-fold leakage).
+    For `dev`, loads `<method>.scores.json`.
+    """
+    if not methods:
+        raise ValueError('scores_blend funnel requires at least one method in --funnel-methods')
+    w_list = [1.0 / len(methods)] * len(methods) if not weights else [float(w) for w in weights]
+    if len(w_list) != len(methods):
+        raise ValueError(f'funnel_weights length ({len(w_list)}) != funnel_methods length ({len(methods)})')
+
+    n_q, pool_k = candidates.shape
+    blended = np.zeros((n_q, pool_k), dtype=np.float32)
+
+    for m, w in zip(methods, w_list):
+        fname = f'{m}_oof.scores.json' if split == 'train' else f'{m}.scores.json'
+        path = Path(root) / domain / split / fname
+        if not path.exists():
+            raise FileNotFoundError(f'Missing Stage-1 funnel score file: {path}')
+        raw = json.loads(path.read_text(encoding='utf-8'))
+        mat = np.zeros((n_q, pool_k), dtype=np.float32)
+        for qi, tp in enumerate(topics):
+            entry = raw[tp]
+            smap = (
+                {str(k): float(v) for k, v in entry.items()}
+                if isinstance(entry, dict)
+                else {str(d): float(s) for d, s in entry}
+            )
+            for ci, doc_idx in enumerate(candidates[qi].tolist()):
+                mat[qi, ci] = smap[doc_ids_all[int(doc_idx)]]
+        blended += float(w) * query_wise_zscore(mat)
+    return blended
+
+
+def load_reuse_rerank_lookup(
+    reuse_rerank_dir: Path,
+    reuse_base_root: Path,
+    domain: str,
+    split: str,
+    view: str,
+    expected_model: str = None,
+    expected_instruct: str = None,
+) -> dict:
+    """Load exact pointwise `(topic -> {doc_id: score})` from an existing raw_rerank archive."""
+    raw_path = Path(reuse_rerank_dir) / domain / 'raw_rerank' / f'{split}_{view}.npz'
+    if not raw_path.exists():
+        return {}
+    base_dir = Path(reuse_base_root) / 'mlp_data' / domain
+    old_doc_ids = json.loads((base_dir / 'document_ids.json').read_text(encoding='utf-8'))
+    with np.load(base_dir / f'{split}.npz') as base_npz:
+        old_cands = base_npz['candidates']
+    with np.load(raw_path) as rr:
+        if expected_model and 'model' in rr.files and str(rr['model']) != expected_model:
+            raise ValueError(
+                f'Reuse rerank model mismatch: cached={str(rr["model"])} vs current={expected_model}'
+            )
+        if expected_instruct and 'instruct' in rr.files and str(rr['instruct']) != expected_instruct:
+            raise ValueError('Reuse rerank instruct mismatch! Aborting reuse to prevent mixing score spaces.')
+        rr_topics = rr['topics'].tolist()
+        top_pos = rr['top_positions']
+        scores = rr['scores']
+        valid_mask = rr['valid_mask']
+
+    lookup = {}
+    for qi, tp in enumerate(rr_topics):
+        dmap = {}
+        for j in range(top_pos.shape[1]):
+            if bool(valid_mask[qi, j]):
+                did = old_doc_ids[int(old_cands[qi, int(top_pos[qi, j])])]
+                dmap[did] = float(scores[qi, j])
+        lookup[tp] = dmap
+    return lookup
+
+
 def select_funnel_topk(
     bm25_raw: np.ndarray,
     emb_full_maxp: np.ndarray = None,
@@ -81,8 +165,9 @@ def select_funnel_topk(
     funnel_mode: str = 'hybrid',
     b1_weight: float = 0.3,
     emb_weight: float = 0.7,
+    custom_funnel_scores: np.ndarray = None,
 ) -> np.ndarray:
-    """Select Top-K positions (in 0..K_pool-1) strictly within each query's BM25 Top-100 pool.
+    """Select Top-K positions (in 0..K_pool-1) strictly within each query's candidate pool.
 
     Returns int32 array of shape (N_queries, min(top_k, K_pool)).
     """
@@ -98,6 +183,10 @@ def select_funnel_topk(
         if emb_full_maxp is None:
             raise ValueError('funnel_mode=hybrid requires embedding features')
         funnel = b1_weight * query_wise_zscore(bm25_raw) + emb_weight * query_wise_zscore(emb_full_maxp)
+    elif funnel_mode == 'scores_blend':
+        if custom_funnel_scores is None:
+            raise ValueError('funnel_mode=scores_blend requires custom_funnel_scores')
+        funnel = np.asarray(custom_funnel_scores, dtype=np.float32)
     else:
         raise ValueError(f'Unknown funnel_mode: {funnel_mode}')
 
@@ -502,10 +591,17 @@ def rerank_split_view(
     checkpoint_path: Path = None,
     checkpoint_every: int = 5,
     reuse_t1_from: dict = None,
+    prefill_scores: np.ndarray = None,
+    prefill_valid: np.ndarray = None,
     label: str = '',
     price_rmb_per_million: float = RERANK_PRICE_RMB_PER_MILLION,
 ) -> dict:
-    """Rerank all queries for one (domain, split, view) with tight per-5-query checkpoint/resume."""
+    """Rerank all queries for one (domain, split, view) with tight per-5-query checkpoint/resume.
+
+    When `prefill_scores`/`prefill_valid` are provided (incremental reuse from a prior Rerank
+    archive), already-scored `(query, doc)` slots are preserved verbatim at ¥0 cost and ONLY
+    missing delta documents are sent to the API.
+    """
     n_q = len(topics)
     top_k = len(doc_lists[0]) if n_q > 0 else 0
     scores = np.zeros((n_q, top_k), dtype=np.float32)
@@ -552,11 +648,46 @@ def rerank_split_view(
         if reused_t1 > 0:
             print(f'  [{label}] reused {reused_t1} T1 queries directly from `full` view (¥0)', flush=True)
 
+    # 3) Prefill pointwise scores from prior Rerank archive (¥0 incremental reuse!)
+    reused_slots = 0
+    reused_full_q = 0
+    delta_docs_total = 0
+    if prefill_scores is not None and prefill_valid is not None:
+        for qi in range(n_q):
+            if done[qi]:
+                continue
+            pv = prefill_valid[qi]
+            if np.any(pv):
+                scores[qi, pv] = prefill_scores[qi, pv]
+                valid_mask[qi, pv] = True
+                reused_slots += int(pv.sum())
+            miss_cnt = int((~valid_mask[qi]).sum())
+            if miss_cnt == 0:
+                done[qi] = True
+                reused_full_q += 1
+            else:
+                delta_docs_total += miss_cnt
+        total_pending_slots = reused_slots + delta_docs_total
+        if total_pending_slots > 0:
+            pct_r = 100.0 * reused_slots / total_pending_slots
+            print(
+                f'  [{label}] incremental reuse: {reused_slots:,}/{total_pending_slots:,} slots '
+                f'({pct_r:.1f}%) reused at ¥0 ({reused_full_q} full queries skipped) -> '
+                f'sending {delta_docs_total:,} delta docs',
+                flush=True,
+            )
+
     pending = [qi for qi in range(n_q) if not done[qi]]
     if not pending:
         if checkpoint_path is not None and checkpoint_path.exists():
             checkpoint_path.unlink()
-        return {'scores': scores, 'valid_mask': valid_mask, 'reused_t1': reused_t1}
+        return {
+            'scores': scores,
+            'valid_mask': valid_mask,
+            'reused_t1': reused_t1,
+            'reused_slots': reused_slots,
+            'delta_docs': 0,
+        }
 
     t0 = time.perf_counter()
     completed_new = 0
@@ -609,15 +740,20 @@ def rerank_split_view(
             print(line, flush=True)
 
     def _run_one(qi: int):
-        sc, vmask = client.rerank(query_texts[qi], doc_lists[qi], instruct=instruct)
-        return qi, sc, vmask
+        miss_slots = [j for j in range(top_k) if not valid_mask[qi, j]]
+        if not miss_slots:
+            return qi, miss_slots, np.zeros(0, dtype=np.float32), np.zeros(0, dtype=bool)
+        sub_docs = [doc_lists[qi][j] for j in miss_slots]
+        sc, vmask = client.rerank(query_texts[qi], sub_docs, instruct=instruct)
+        return qi, miss_slots, sc, vmask
 
     if workers <= 1:
         try:
             for qi in pending:
-                _, sc, vmask = _run_one(qi)
-                scores[qi] = sc
-                valid_mask[qi] = vmask
+                _, miss_slots, sc, vmask = _run_one(qi)
+                if miss_slots:
+                    scores[qi, miss_slots] = sc
+                    valid_mask[qi, miss_slots] = vmask
                 done[qi] = True
                 completed_new += 1
                 if checkpoint_path is not None and (completed_new % checkpoint_every == 0):
@@ -633,9 +769,10 @@ def rerank_split_view(
             futures = {ex.submit(_run_one, qi): qi for qi in pending}
             try:
                 for fut in as_completed(futures):
-                    qi, sc, vmask = fut.result()
-                    scores[qi] = sc
-                    valid_mask[qi] = vmask
+                    qi, miss_slots, sc, vmask = fut.result()
+                    if miss_slots:
+                        scores[qi, miss_slots] = sc
+                        valid_mask[qi, miss_slots] = vmask
                     done[qi] = True
                     completed_new += 1
                     if checkpoint_path is not None and (completed_new % checkpoint_every == 0):
@@ -651,7 +788,13 @@ def rerank_split_view(
 
     if checkpoint_path is not None and checkpoint_path.exists():
         checkpoint_path.unlink()
-    return {'scores': scores, 'valid_mask': valid_mask, 'reused_t1': reused_t1}
+    return {
+        'scores': scores,
+        'valid_mask': valid_mask,
+        'reused_t1': reused_t1,
+        'reused_slots': reused_slots,
+        'delta_docs': delta_docs_total,
+    }
 
 
 def extract_domain_rerank(
@@ -670,6 +813,10 @@ def extract_domain_rerank(
     funnel_mode: str = 'hybrid',
     b1_weight: float = 0.3,
     emb_weight: float = 0.7,
+    funnel_methods: list = None,
+    funnel_weights: list = None,
+    reuse_rerank_dir: Path = None,
+    reuse_base_root: Path = None,
     max_doc_words: int = 1200,
     max_doc_chars: int = 5500,
     max_history_chars: int = 2400,
@@ -701,15 +848,27 @@ def extract_domain_rerank(
         depths = npz['depths']
 
         emb_full = None
+        custom_funnel = None
+        full_topics = [r['topic'] for r in rows_meta]
         if funnel_mode in ('hybrid', 'emb'):
             emb_npz = np.load(emb_dir / domain / f'{split}.npz')
             emb_topics = emb_npz['topics'].tolist()
-            full_topics = [r['topic'] for r in rows_meta]
             assert emb_topics == full_topics, f'{domain}/{split}: emb topics mismatch'
             assert str(emb_npz['candidates_hash']) == compute_candidates_hash(candidates), (
                 f'{domain}/{split}: emb candidates_hash mismatch'
             )
             emb_full = emb_npz['features'][:, :, 0]
+        elif funnel_mode == 'scores_blend':
+            custom_funnel = load_scores_blend_matrix(
+                root=mlp_data_root.parent,
+                domain=domain,
+                split=split,
+                topics=full_topics,
+                candidates=candidates,
+                doc_ids_all=doc_ids_all,
+                methods=funnel_methods,
+                weights=funnel_weights,
+            )
 
         if limit_queries is not None:
             n_lim = min(int(limit_queries), len(rows_meta))
@@ -719,6 +878,8 @@ def extract_domain_rerank(
             depths = depths[:n_lim]
             if emb_full is not None:
                 emb_full = emb_full[:n_lim]
+            if custom_funnel is not None:
+                custom_funnel = custom_funnel[:n_lim]
 
         topics = [r['topic'] for r in rows_meta]
         cand_hash = compute_candidates_hash(candidates)
@@ -729,6 +890,7 @@ def extract_domain_rerank(
             funnel_mode=funnel_mode,
             b1_weight=b1_weight,
             emb_weight=emb_weight,
+            custom_funnel_scores=custom_funnel,
         )
         funnel_hash = compute_funnel_hash(top_pos)
         split_inputs[split] = {
@@ -856,6 +1018,31 @@ def extract_domain_rerank(
                     for t in topics
                 ]
                 reuse_src = raw_by_view.get('full') if view == 'curr' else None
+                prefill_sc = None
+                prefill_vm = None
+                if reuse_rerank_dir is not None and reuse_base_root is not None:
+                    reuse_map = load_reuse_rerank_lookup(
+                        reuse_rerank_dir=reuse_rerank_dir,
+                        reuse_base_root=reuse_base_root,
+                        domain=domain,
+                        split=split,
+                        view=view,
+                        expected_model=model,
+                        expected_instruct=instruct,
+                    )
+                    if reuse_map:
+                        prefill_sc = np.zeros(top_pos.shape, dtype=np.float32)
+                        prefill_vm = np.zeros(top_pos.shape, dtype=bool)
+                        for qi, tp in enumerate(topics):
+                            tmap = reuse_map.get(tp)
+                            if not tmap:
+                                continue
+                            for j, pos in enumerate(top_pos[qi].tolist()):
+                                did = doc_ids_all[int(candidates[qi, pos])]
+                                if did in tmap:
+                                    prefill_sc[qi, j] = tmap[did]
+                                    prefill_vm[qi, j] = True
+
                 loaded = rerank_split_view(
                     client=client,
                     topics=topics,
@@ -868,6 +1055,8 @@ def extract_domain_rerank(
                     checkpoint_path=raw_dir / f'.{split}_{view}_ckpt.npz',
                     checkpoint_every=checkpoint_every,
                     reuse_t1_from=reuse_src,
+                    prefill_scores=prefill_sc,
+                    prefill_valid=prefill_vm,
                     label=f'{domain}:{split}:{view}',
                 )
                 _atomic_savez(
@@ -936,10 +1125,14 @@ def main():
     p.add_argument('--domains', nargs='+', default=None)
     p.add_argument('--splits', nargs='+', default=['train', 'dev'], choices=['train', 'dev'])
     p.add_argument('--views', nargs='+', default=['full', 'curr'], choices=['full', 'curr'])
-    p.add_argument('--top-k', type=int, default=40, help='Candidates per query sent to Rerank (within BM25 Top-100)')
-    p.add_argument('--funnel-mode', default='hybrid', choices=['hybrid', 'b1', 'emb'])
+    p.add_argument('--top-k', type=int, default=40, help='Candidates per query sent to Rerank')
+    p.add_argument('--funnel-mode', default='hybrid', choices=['hybrid', 'b1', 'emb', 'scores_blend'])
     p.add_argument('--b1-weight', type=float, default=0.3)
     p.add_argument('--emb-weight', type=float, default=0.7)
+    p.add_argument('--funnel-methods', nargs='+', default=None, help='Stage-1 method names for funnel-mode=scores_blend')
+    p.add_argument('--funnel-weights', nargs='+', type=float, default=None, help='Blend weights for --funnel-methods')
+    p.add_argument('--reuse-rerank-dir', type=Path, default=None, help='Prior q37_rerank_topK dir for ¥0 pointwise reuse')
+    p.add_argument('--reuse-base-root', type=Path, default=None, help='Experiment root matching --reuse-rerank-dir (e.g. runs/mlp-v2)')
     p.add_argument('--model', default=DEFAULT_RERANK_MODEL)
     p.add_argument('--endpoint', default=DEFAULT_RERANK_ENDPOINT)
     p.add_argument('--instruct', default=DEFAULT_RERANK_INSTRUCT)
@@ -961,6 +1154,11 @@ def main():
     p.add_argument('--dry-run-domain', default=None)
     p.add_argument('--limit-queries', type=int, default=None)
     args = p.parse_args()
+
+    if (args.reuse_rerank_dir is not None) != (args.reuse_base_root is not None):
+        p.error('--reuse-rerank-dir and --reuse-base-root must be provided together')
+    if args.funnel_mode == 'scores_blend' and not args.funnel_methods:
+        p.error('--funnel-mode scores_blend requires --funnel-methods')
 
     # Keep canonical order (full before curr) so curr reuses T1 from full
     views = [v for v in ('full', 'curr') if v in args.views]
@@ -1026,6 +1224,9 @@ def main():
             'views': views,
             'top_k': args.top_k,
             'funnel_mode': args.funnel_mode,
+            'funnel_methods': args.funnel_methods,
+            'funnel_weights': args.funnel_weights,
+            'reuse_rerank_dir': str(args.reuse_rerank_dir) if args.reuse_rerank_dir else None,
             'b1_weight': args.b1_weight,
             'emb_weight': args.emb_weight,
             'emb_tag': args.emb_tag,
@@ -1067,6 +1268,10 @@ def main():
             funnel_mode=args.funnel_mode,
             b1_weight=args.b1_weight,
             emb_weight=args.emb_weight,
+            funnel_methods=args.funnel_methods,
+            funnel_weights=args.funnel_weights,
+            reuse_rerank_dir=args.reuse_rerank_dir,
+            reuse_base_root=args.reuse_base_root,
             max_doc_words=args.max_doc_words,
             max_doc_chars=args.max_doc_chars,
             max_history_chars=args.max_history_chars,

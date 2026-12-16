@@ -1116,7 +1116,7 @@ def parse_args():
 
     def add_model_flags(sp):
         sp.add_argument('--name', required=True, help='Method name (prefix with 03_mlp_ for audit.py invariant check)')
-        sp.add_argument('--arch', choices=['mlp', 'gated'], default='mlp')
+        sp.add_argument('--arch', choices=['mlp', 'gated', 'setrank'], default='mlp')
         sp.add_argument('--feature-set', choices=sorted(FEATURE_SETS.keys()), default='dual')
         sp.add_argument('--extra-features', nargs='+', default=None, help='Sidecar tags under <root>/extra_features/')
         sp.add_argument('--norm', choices=['query', 'global', 'none'], default='query')

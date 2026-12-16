@@ -79,6 +79,8 @@ def train_lgbm_cv(
     colsample_bytree: float = 0.7,
     reg_alpha: float = 1.0,
     reg_lambda: float = 5.0,
+    extra_trees: bool = False,
+    truncation_level: int = 15,
     num_threads: int = 4,
     ensemble_mode: str = 'zscore',
     export_oof: bool = False,
@@ -145,7 +147,7 @@ def train_lgbm_cv(
                 'objective': 'lambdarank',
                 'metric': 'ndcg',
                 'ndcg_eval_at': [10],
-                'lambdarank_truncation_level': 15,
+                'lambdarank_truncation_level': truncation_level,
                 'label_gain': [0, 1, 2, 3, 4, 5],
                 'learning_rate': learning_rate,
                 'num_leaves': num_leaves,
@@ -155,6 +157,7 @@ def train_lgbm_cv(
                 'colsample_bytree': colsample_bytree,
                 'reg_alpha': reg_alpha,
                 'reg_lambda': reg_lambda,
+                'extra_trees': bool(extra_trees),
                 'num_threads': num_threads,
                 'seed': seed * 100 + fold_idx,
                 'feature_fraction_seed': seed * 100 + fold_idx + 7,
@@ -325,14 +328,21 @@ def _simplex_grid(n_models: int, step: float = 0.05):
                 k = steps - i - j
                 yield (i / float(steps), j / float(steps), k / float(steps))
         return
-    # Fallback Dirichlet-like random search for >= 4 models
+    # Fallback Dirichlet + pairwise search for >= 4 models
     rng = np.random.default_rng(42)
     for m in range(n_models):
         w = np.zeros(n_models)
         w[m] = 1.0
         yield tuple(w.tolist())
     yield tuple([1.0 / n_models] * n_models)
-    for _ in range(400):
+    for i in range(n_models):
+        for j in range(i + 1, n_models):
+            for alpha in (0.2, 0.35, 0.5, 0.65, 0.8):
+                w = np.zeros(n_models)
+                w[i] = alpha
+                w[j] = 1.0 - alpha
+                yield tuple(w.tolist())
+    for _ in range(1200):
         w = rng.dirichlet(np.ones(n_models))
         yield tuple(w.tolist())
 
@@ -448,6 +458,12 @@ def main():
     pt.add_argument('--lr', type=float, default=0.03)
     pt.add_argument('--n-estimators', type=int, default=800)
     pt.add_argument('--early-stopping', type=int, default=60)
+    pt.add_argument('--subsample', type=float, default=0.8)
+    pt.add_argument('--colsample-bytree', type=float, default=0.7)
+    pt.add_argument('--reg-alpha', type=float, default=1.0)
+    pt.add_argument('--reg-lambda', type=float, default=5.0)
+    pt.add_argument('--extra-trees', action='store_true')
+    pt.add_argument('--truncation-level', type=int, default=15)
     pt.add_argument('--threads', type=int, default=4)
     pt.add_argument('--export-oof', action='store_true')
     pt.add_argument('--export-dev', action='store_true')
@@ -480,6 +496,12 @@ def main():
             learning_rate=args.lr,
             n_estimators=args.n_estimators,
             early_stopping_rounds=args.early_stopping,
+            subsample=args.subsample,
+            colsample_bytree=args.colsample_bytree,
+            reg_alpha=args.reg_alpha,
+            reg_lambda=args.reg_lambda,
+            extra_trees=args.extra_trees,
+            truncation_level=args.truncation_level,
             num_threads=args.threads,
             export_oof=args.export_oof,
             export_dev=args.export_dev,
