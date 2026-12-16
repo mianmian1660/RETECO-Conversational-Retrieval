@@ -23,7 +23,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
 from common.base import run_path
 from evaluation.audit import read_checked
-from mlp.dataset import FEATURE_SETS, branch_slices, query_wise_anchor, transform_features
+from mlp.dataset import (
+    FEATURE_SETS,
+    branch_slices,
+    conversation_fold_mask,
+    query_wise_anchor,
+    transform_features,
+)
 from mlp.losses import compute_loss, listwise_softmax_loss
 from mlp.model import build_model
 from mlp.prepare import (
@@ -35,7 +41,13 @@ from mlp.prepare import (
     min_distinct_term_proximity,
     prepare_domain,
 )
-from mlp.run import train_single
+from mlp.run import (
+    WeightAverager,
+    build_lr_scheduler,
+    ndcg_at_10_from_scores,
+    train_cv,
+    train_single,
+)
 
 
 class MlpCoreTests(unittest.TestCase):
@@ -243,6 +255,96 @@ class MlpCoreTests(unittest.TestCase):
                 # Candidate set invariant: reranking must keep exact same top-100 set as B1
                 for q in b1_run:
                     self.assertEqual({d for d, _ in mlp_run[q]}, {d for d, _ in b1_run[q]})
+
+            # Verify train.npz stores exact ideal_dcg10
+            tr_npz = dict(np.load(root / 'mlp_data/synth/train.npz'))
+            self.assertIn('ideal_dcg10', tr_npz)
+            self.assertEqual(tr_npz['ideal_dcg10'].shape[0], tr_npz['labels'].shape[0])
+
+            # Build synthetic dev split and verify dev.npz has NO labels/ideal_dcg10 and CV ensemble passes audit
+            (dom_dir / 'benchmark_dev.json').write_text(json.dumps(convs[:3]), encoding='utf-8')
+            prepare_domain(data_dir, root, 'synth', ['dev'], backend='starter', depth=100)
+            dev_npz = dict(np.load(root / 'mlp_data/synth/dev.npz'))
+            self.assertNotIn('labels', dev_npz)
+            self.assertNotIn('ideal_dcg10', dev_npz)
+
+            cv_sum = train_cv(
+                root=root, domains=['synth'], name='03_mlp_cv_test',
+                arch='gated', feature_set='dual', hard_gate=True, add_gate_context=True,
+                epochs=4, batch_size=4, n_folds=3, seeds=[42], device_str='cpu',
+                lr_schedule='cosine', weight_avg='ema', export_dev=True,
+            )
+            self.assertTrue(cv_sum['exact_idcg'])
+            self.assertEqual(cv_sum['ensemble_size'], 3)
+            dev_trec = run_path(root, 'synth', 'dev', '03_mlp_cv_test')
+            self.assertTrue(dev_trec.exists())
+            b1_dev, _ = read_checked(
+                run_path(root, 'synth', 'dev', 'b1'), doc_set,
+                {f'conv_{c}_turn_{t}' for c in range(3) for t in (1, 2)},
+                allow_missing=False,
+            )
+            cv_dev, _ = read_checked(dev_trec, doc_set, set(b1_dev.keys()), allow_missing=False)
+            for q in b1_dev:
+                self.assertEqual({d for d, _ in cv_dev[q]}, {d for d, _ in b1_dev[q]})
+
+    def test_warmup_cosine_scheduler_ema_swa_exact_idcg_and_kfolds(self):
+        # 1) Warmup + Cosine schedule shape
+        param = torch.nn.Parameter(torch.zeros(2))
+        opt = torch.optim.AdamW([param], lr=1e-3)
+        sched = build_lr_scheduler(opt, total_steps=100, schedule='cosine', warmup_ratio=0.1, min_lr_ratio=0.01)
+        lrs = []
+        for _ in range(100):
+            lrs.append(opt.param_groups[0]['lr'])
+            opt.step()
+            sched.step()
+        self.assertAlmostEqual(lrs[0], 1e-4, places=7)
+        self.assertAlmostEqual(lrs[9], 1e-3, places=7)
+        self.assertLess(lrs[-1], 2e-5)
+        self.assertGreater(lrs[-1], 9e-6)
+
+        # 2) EMA and SWA weight averaging
+        lin = torch.nn.Linear(2, 1, bias=False)
+        with torch.no_grad():
+            lin.weight.fill_(1.0)
+        ema = WeightAverager(lin, mode='ema', ema_decay=0.5)
+        with torch.no_grad():
+            lin.weight.fill_(3.0)
+        ema.update_step(lin)
+        with ema.apply_for_eval(lin):
+            self.assertGreater(float(lin.weight.mean().item()), 1.0)
+            self.assertLess(float(lin.weight.mean().item()), 3.0)
+        self.assertAlmostEqual(float(lin.weight.mean().item()), 3.0, places=6)
+
+        swa = WeightAverager(lin, mode='swa', swa_start_epoch=2)
+        with torch.no_grad():
+            lin.weight.fill_(2.0)
+        swa.update_epoch(lin, epoch=1)
+        self.assertFalse(swa.has_average())
+        swa.update_epoch(lin, epoch=2)
+        with torch.no_grad():
+            lin.weight.fill_(4.0)
+        swa.update_epoch(lin, epoch=3)
+        with swa.apply_for_eval(lin):
+            self.assertAlmostEqual(float(lin.weight.mean().item()), 3.0, places=6)
+
+        # 3) Exact full-qrels IDCG vs within-pool IDCG
+        scores = np.array([10.0, 5.0, 1.0], dtype=np.float32)
+        labels = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+        pool_ndcg = ndcg_at_10_from_scores(scores, labels)
+        exact_ndcg = ndcg_at_10_from_scores(scores, labels, ideal_dcg10=1.0 + 1.0 / np.log2(3.0))
+        self.assertAlmostEqual(pool_ndcg, 1.0, places=6)
+        self.assertLess(exact_ndcg, 0.65)
+
+        # 4) Conversation-level K-fold partition has zero leakage and full coverage
+        rows = [{'conversation': f'c{c}', 'topic': f'c{c}_t{t}'} for c in range(10) for t in range(3)]
+        seen = np.zeros(len(rows), dtype=int)
+        for f in range(5):
+            mask = conversation_fold_mask(rows, fold_idx=f, n_folds=5, fold_seed=42)
+            seen += mask.astype(int)
+            val_convs = {rows[i]['conversation'] for i in range(len(rows)) if mask[i]}
+            fit_convs = {rows[i]['conversation'] for i in range(len(rows)) if not mask[i]}
+            self.assertFalse(val_convs & fit_convs)
+        self.assertTrue(np.all(seen == 1))
 
 
 if __name__ == '__main__':

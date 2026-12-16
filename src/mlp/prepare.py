@@ -783,6 +783,17 @@ def prepare_domain(
                 dtype=np.float32,
             )
             payload['labels'] = labels
+            ideal_dcg10 = np.asarray(
+                [
+                    sum(
+                        max(rel, 0) / math.log2(i + 2)
+                        for i, rel in enumerate(sorted(truth[r['topic']].values(), reverse=True)[:10])
+                    )
+                    for r in rows
+                ],
+                dtype=np.float64,
+            )
+            payload['ideal_dcg10'] = ideal_dcg10
 
             if actual_depth == 100:
                 valid_topics = {r['topic'] for r in rows if r['topic'] in held}
@@ -834,6 +845,40 @@ def write_schema(root: Path, backend: str, data_dir: Path, domains: list, semant
     )
 
 
+def backfill_train_ideal_dcg10(data_dir: Path, root: Path, domains: list):
+    """Add exact full-qrels ideal_dcg10 to existing train.npz caches without recomputing features."""
+    for domain in domains:
+        domain_out = root / 'mlp_data' / domain
+        npz_path = domain_out / 'train.npz'
+        rows_path = domain_out / 'train.rows.json'
+        ids_path = domain_out / 'document_ids.json'
+        if not (npz_path.exists() and rows_path.exists() and ids_path.exists()):
+            continue
+        payload = dict(np.load(npz_path))
+        if 'ideal_dcg10' in payload:
+            print(f'[idcg-cached] {domain}/train.npz', flush=True)
+            continue
+        doc_ids = json.loads(ids_path.read_text(encoding='utf-8'))
+        rows = json.loads(rows_path.read_text(encoding='utf-8'))
+        truth = load_filtered_qrels_from(data_dir, domain, 'train', set(doc_ids))
+        assert truth is not None, f'Missing qrels_train.txt for {domain}'
+        ideal_dcg10 = np.asarray(
+            [
+                sum(
+                    max(rel, 0) / math.log2(i + 2)
+                    for i, rel in enumerate(sorted(truth[r['topic']].values(), reverse=True)[:10])
+                )
+                for r in rows
+            ],
+            dtype=np.float64,
+        )
+        payload['ideal_dcg10'] = ideal_dcg10
+        tmp_npz = npz_path.with_suffix('.tmp.npz')
+        np.savez_compressed(tmp_npz, **payload)
+        tmp_npz.replace(npz_path)
+        print(f'[idcg-backfilled] {domain}/train.npz ({len(rows)} queries)', flush=True)
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--data-dir', type=Path, default=C.DATA, help='Path to track2_recor directory')
@@ -847,11 +892,15 @@ def parse_args():
     p.add_argument('--semantic-batch-size', type=int, default=128)
     p.add_argument('--depth', type=int, default=100)
     p.add_argument('--force', action='store_true', help='Overwrite existing .npz caches')
+    p.add_argument('--backfill-idcg', action='store_true', help='Only backfill exact ideal_dcg10 into existing train.npz caches')
     return p.parse_args()
 
 
 def main():
     args = parse_args()
+    if args.backfill_idcg:
+        backfill_train_ideal_dcg10(args.data_dir, args.root, args.domains)
+        return
     encoder = None
     if args.semantic_model:
         from mlp.semantic import LightweightSemanticEncoder

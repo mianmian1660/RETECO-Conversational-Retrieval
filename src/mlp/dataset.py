@@ -6,9 +6,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import json
+import math
 import numpy as np
 
-from common.base import read_run, run_path
+from common.base import DATA as DEFAULT_DATA_DIR, read_run, run_path
 from mlp.prepare import FEATURE_GROUPS, FEATURE_NAMES, SCORE_GAP_FEATURES, TURN_LEVEL_FEATURES
 
 NAME_TO_IDX = {name: i for i, name in enumerate(FEATURE_NAMES)}
@@ -158,7 +159,66 @@ def _compute_b0_b1_overlap(root: Path, domain: str, npz_split: str, rows: list) 
     return np.asarray(overlaps, dtype=np.float32)
 
 
-def load_domain_bundle(root: Path, domain: str, split: str):
+def conversation_fold_mask(rows: list, fold_idx: int, n_folds: int = 5, fold_seed: int = 42) -> np.ndarray:
+    """Return boolean mask selecting validation rows for fold_idx using conversation-level K-fold."""
+    assert 0 <= fold_idx < n_folds, f'Invalid fold_idx={fold_idx} for n_folds={n_folds}'
+    conv_ids = sorted({str(r['conversation']) for r in rows})
+    shuffled = conv_ids.copy()
+    np.random.default_rng(fold_seed).shuffle(shuffled)
+    held = {cid for i, cid in enumerate(shuffled) if (i % n_folds) == fold_idx}
+    return np.asarray([str(r['conversation']) in held for r in rows], dtype=bool)
+
+
+def _compute_exact_train_ideal_dcg10(root: Path, domain: str, rows: list, doc_ids: list):
+    """Compute exact full-qrels linear-gain IDCG@10 for train rows (matching audit.py).
+
+    Only ever called on train-derived splits when ideal_dcg10 is absent from cached train.npz.
+    Returns None if qrels_train.txt cannot be found (e.g., synthetic cache).
+    """
+    data_dir = DEFAULT_DATA_DIR
+    schema_path = root / 'mlp_data' / 'schema.json'
+    if schema_path.exists():
+        try:
+            schema = json.loads(schema_path.read_text(encoding='utf-8'))
+            if schema.get('data_dir'):
+                cand_dir = Path(schema['data_dir'])
+                if (cand_dir / domain / 'qrels_train.txt').exists():
+                    data_dir = cand_dir
+        except Exception:
+            pass
+
+    qrels_path = data_dir / domain / 'qrels_train.txt'
+    if not qrels_path.exists():
+        return None
+
+    valid_ids = set(doc_ids)
+    gold = {}
+    for line in qrels_path.read_text(encoding='utf-8').splitlines():
+        if not line.strip():
+            continue
+        topic, _, doc, rel = line.split()
+        if doc in valid_ids:
+            gold.setdefault(topic, {})[doc] = int(rel)
+
+    ideals = []
+    for r in rows:
+        q_gold = gold.get(r['topic'])
+        if not q_gold:
+            return None
+        top_rels = sorted(q_gold.values(), reverse=True)[:10]
+        idcg = sum(max(rel, 0) / math.log2(i + 2) for i, rel in enumerate(top_rels))
+        ideals.append(idcg)
+    return np.asarray(ideals, dtype=np.float64)
+
+
+def load_domain_bundle(
+    root: Path,
+    domain: str,
+    split: str,
+    fold_idx: int = None,
+    n_folds: int = 5,
+    fold_seed: int = 42,
+):
     """Load one domain's cached .npz, row metadata, and document_ids."""
     folder = root / 'mlp_data' / domain
     npz_split = 'train' if split in ('fit', 'valid', 'train') else 'dev'
@@ -166,11 +226,20 @@ def load_domain_bundle(root: Path, domain: str, split: str):
     rows = json.loads((folder / f'{npz_split}.rows.json').read_text(encoding='utf-8'))
     doc_ids = json.loads((folder / 'document_ids.json').read_text(encoding='utf-8'))
 
+    if npz_split == 'train' and 'ideal_dcg10' not in arrays:
+        exact_idcg = _compute_exact_train_ideal_dcg10(root, domain, rows, doc_ids)
+        if exact_idcg is not None:
+            arrays['ideal_dcg10'] = exact_idcg
+
     b0_b1_overlap = _compute_b0_b1_overlap(root, domain, npz_split, rows)
 
     if split in ('fit', 'valid'):
-        mask = (~arrays['is_valid']) if split == 'fit' else arrays['is_valid']
-        for key in ('features', 'bm25_raw', 'candidates', 'depths', 'labels', 'is_valid'):
+        if fold_idx is not None:
+            val_mask = conversation_fold_mask(rows, fold_idx=fold_idx, n_folds=n_folds, fold_seed=fold_seed)
+        else:
+            val_mask = arrays['is_valid']
+        mask = (~val_mask) if split == 'fit' else val_mask
+        for key in ('features', 'bm25_raw', 'candidates', 'depths', 'labels', 'is_valid', 'ideal_dcg10'):
             if key in arrays:
                 arrays[key] = arrays[key][mask]
         rows = [r for r, keep in zip(rows, mask) if keep]
@@ -189,10 +258,18 @@ def load_split_dataset(
     add_gap_to_max: bool = True,
     global_stats: tuple = None,
     add_gate_context: bool = False,
+    fold_idx: int = None,
+    n_folds: int = 5,
+    fold_seed: int = 42,
 ):
     """Load and normalize multiple domains for a split ('fit', 'valid', 'train', 'dev')."""
     selected = FEATURE_SETS[feature_set]
-    bundles = [load_domain_bundle(root, d, split) for d in domains]
+    bundles = [
+        load_domain_bundle(
+            root, d, split, fold_idx=fold_idx, n_folds=n_folds, fold_seed=fold_seed,
+        )
+        for d in domains
+    ]
 
     if norm == 'global' and global_stats is None:
         all_raw = np.concatenate([b['arrays']['features'][:, :, selected] for b in bundles], axis=0)
@@ -223,6 +300,7 @@ def load_split_dataset(
         b['x'] = x_norm
         b['anchor'] = query_wise_anchor(b['arrays']['bm25_raw'])
         b['labels'] = b['arrays'].get('labels')
+        b['ideal_dcg10'] = b['arrays'].get('ideal_dcg10')
 
     return {
         'bundles': bundles,
