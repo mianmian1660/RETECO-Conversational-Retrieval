@@ -105,6 +105,13 @@ def context(c,a):
             if digest(Path(a.data)/name)!=wanted:raise ValueError('Data changed since preflight')
     return root,code
 
+def hardware_cohort(root,runtime):
+    gpu={k:runtime['gpu'][k] for k in ('name','driver')}
+    gpu['bytes']=runtime['gpu'].get('bytes',0)
+    value={'packages':runtime['packages'],'python':runtime['python'],'gpu':gpu}
+    signature(Path(root)/'hardware',value)
+    return value
+
 def smoke(model,c,data,output,code):
     from retrieval.retrieval25_index import build_index
     from retrieval.retrieval25_search import SearchIndex
@@ -119,6 +126,7 @@ def smoke(model,c,data,output,code):
     build_index(model,c,file,output/'index',code)
     row=max(queries(Path(data)/'drones/benchmark_train.json','drones'),key=lambda r:len(r['query'])+len(r['history']))
     vector,stats=model.encode_query(row);matrix=SearchIndex(output/'index',model.torch);scores=matrix.scores(vector);matrix.numeric(vector,scores,output)
+    if int(vector.shape[0])!=int(model.model.config.hidden_size):raise ValueError('Actual embedding dimension differs from pinned model configuration')
     seqs=[model.tokenizer.encode(t,truncation=True,max_length=512) for _,t in sample[:2]]
     batch=model.encode(seqs);single=np.concatenate([model.encode([s]) for s in seqs]);cos=float(np.min(np.sum(batch*single,axis=1)))
     if cos<.999:raise ValueError('Actual batch/single encoding mismatch')
@@ -133,6 +141,8 @@ def smoke(model,c,data,output,code):
     if error>2e-6:raise ValueError('Official-style last-valid-token pooling mismatch')
     dump(output/'passed.json',{'status':'passed','real_train_docs':len(sample),'long_docs':len(long),
         'source_sha256':code,'model_fingerprint':c['model_fingerprint'],
+        'tokenizer_protocol':model.tokenizer_protocol,'gpu_peak_allocated_bytes':torch.cuda.max_memory_allocated(),
+        'model_load_seconds':model.load_seconds,
         'embedding_dim':int(vector.shape[0]),'batch_single_min_cosine':cos,'pooling_max_abs_error':error,
         'query':row['topic'],'tokens':stats,'scope':'Real model tiny-corpus GPU smoke, not full quality or cross-dataset evidence'})
     matrix.close();del matrix;torch.cuda.empty_cache()
@@ -155,7 +165,7 @@ def predictions(c,root,modelroot,split,a):
 
 def smoke_model(c,a):
     from retrieval.retrieval25_encoder import Diver
-    root,code=context(c,a);mc=model_config(c,a,a.model);env(a,True)
+    root,code=context(c,a);mc=model_config(c,a,a.model);runtime=env(a,True);hardware_cohort(root,runtime)
     folder=root/'models'/a.model
     with RunLock(folder):
         if (folder/'smoke/passed.json').exists():
@@ -173,8 +183,10 @@ def valid_model(c,a):
     root,code=context(c,a);name=a.model;modelroot=root/'models'/name
     with RunLock(modelroot):
         mc=model_config(c,a,name);runtime=env(a,True)
+        hardware_cohort(root,runtime)
         stable={k:runtime[k] for k in ('packages','python','platform','imports')}
         stable['gpu']={k:runtime['gpu'][k] for k in ('name','driver')}
+        stable['gpu']['bytes']=runtime['gpu'].get('bytes',0)
         signature(modelroot/'environment',stable)
         dump(modelroot/'allocations'/(os.environ['SLURM_JOB_ID']+'.json'),runtime)
         if (modelroot/'VALID_COMPLETE.json').exists():
@@ -206,6 +218,7 @@ def valid_model(c,a):
         predictions(mc,root,modelroot,'valid',a)
         evaluate(modelroot,'valid',a.data,root/'data',mc,modelroot/'evaluation/valid')
         dump(modelroot/'VALID_COMPLETE.json',{'model':name,'model_fingerprint':mc['model_fingerprint'],
+            'environment_sha256':digest(modelroot/'environment/signature.json'),
             'prior_sha256':digest(path),'summary_sha256':digest(modelroot/'evaluation/valid/summary.json'),
             'gpu_peak_allocated_bytes':model.torch.cuda.max_memory_allocated(),'source_sha256':code,
             'code_commit':a.code_commit,'index_files':{d:digest(modelroot/'indexes'/d/'complete.json') for d in prior.DOMAINS}})
@@ -217,6 +230,7 @@ def freeze(c,a):
         from retrieval.retrieval25_index import verify_index
         if done['source_sha256']!=code or done['code_commit']!=a.code_commit:raise ValueError('Validation code mismatch')
         if done['prior_sha256']!=digest(folder/'prior.json') or done['summary_sha256']!=digest(folder/'evaluation/valid/summary.json'):raise ValueError('Validation artifacts changed')
+        if done['environment_sha256']!=digest(folder/'environment/signature.json'):raise ValueError('Validation environment changed')
         report=read(folder/'evaluation/valid/summary.json')
         if report['status']!='passed' or set(report['results'])!=set(METHODS):raise ValueError('Incomplete validation conditions')
         for d,sha in done['index_files'].items():
@@ -229,10 +243,11 @@ def freeze(c,a):
                 trec=folder/'predictions/valid'/method/(d+'.trec')
                 if audit['status']!='passed' or digest(trec)!=audit['trec_sha256']:raise ValueError('Validation prediction/audit changed')
         models[name]={'validation_complete_sha256':digest(folder/'VALID_COMPLETE.json'),'prior_sha256':digest(folder/'prior.json'),
+            'environment_sha256':digest(folder/'environment/signature.json'),
             'index_complete_sha256':done['index_files'],'model_config_sha256':digest(folder/'model_config.json'),
             'validation_summary_sha256':digest(folder/'evaluation/valid/summary.json')}
     value={'schema':'retrieval25-global-freeze-v1','source_sha256':code,'code_commit':a.code_commit,'config':c,
-        'data_sha256':digest(root/'data/data.json'),'models':models,'conditions':[(n,m) for n in IDS for m in c['methods']],
+        'data_sha256':digest(root/'data/data.json'),'hardware_sha256':digest(root/'hardware/signature.json'),'models':models,'conditions':[(n,m) for n in IDS for m in c['methods']],
         'valid_conditions':25,'valid_domain_conditions':275,'status':'frozen before Dev prediction'}
     path=root/'GLOBAL_FROZEN.json'
     if path.exists() and read(path)!=value:raise ValueError('Global freeze changed')
@@ -242,9 +257,10 @@ def verify_freeze(c,a):
     root,code=context(c,a);frozen=read(root/'GLOBAL_FROZEN.json')
     if frozen['source_sha256']!=code or frozen['config']!=c or frozen['code_commit']!=a.code_commit:raise ValueError('Global protocol/code changed')
     if frozen['data_sha256']!=digest(root/'data/data.json'):raise ValueError('Data seal changed')
+    if frozen['hardware_sha256']!=digest(root/'hardware/signature.json'):raise ValueError('Frozen hardware cohort changed')
     for n,rec in frozen['models'].items():
         folder=root/'models'/n
-        for key,name in [('prior_sha256','prior.json'),('validation_complete_sha256','VALID_COMPLETE.json'),('model_config_sha256','model_config.json')]:
+        for key,name in [('prior_sha256','prior.json'),('validation_complete_sha256','VALID_COMPLETE.json'),('model_config_sha256','model_config.json'),('environment_sha256','environment/signature.json')]:
             if digest(folder/name)!=rec[key]:raise ValueError('Frozen model artifacts changed')
     return root,code
 
@@ -255,7 +271,7 @@ def dev_model(c,a):
     with RunLock(folder):
         mc=model_config(c,a,name)
         if mc!=read(folder/'model_config.json'):raise ValueError('Actual model/config changed since freeze')
-        actual=env(a,True);previous=read(folder/'environment/signature.json')['spec']
+        actual=env(a,True);hardware_cohort(root,actual);previous=read(folder/'environment/signature.json')['spec']
         if {k:actual[k] for k in ('packages','python','platform','imports')}!={k:previous[k] for k in ('packages','python','platform','imports')}:raise ValueError('Environment changed')
         if {k:actual['gpu'][k] for k in ('name','driver')}!={k:previous['gpu'][k] for k in ('name','driver')}:raise ValueError('Hardware changed')
         if (folder/'DEV_COMPLETE.json').exists():

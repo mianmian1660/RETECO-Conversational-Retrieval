@@ -9,11 +9,13 @@ def main():
  p=argparse.ArgumentParser();p.add_argument('--course',type=Path,required=True);p.add_argument('--run',type=Path,required=True);p.add_argument('--code-commit',required=True)
  p.add_argument('--phase',choices=['model-smoke','model-valid','freeze','model-dev','summarize','all'],required=True)
  p.add_argument('--model',default='');p.add_argument('--afterok',nargs='*',default=[]);p.add_argument('--confirm-submit',action='store_true')
+ p.add_argument('--node',help='Optional allocated A100 node, to preserve the hardware cohort verified by the first smoke')
  a=p.parse_args();package=Path(__file__).resolve().parents[2];course=a.course.resolve();run=a.run.resolve()
  if Path.cwd().resolve()!=package:raise ValueError('Run from the checked-out repository root')
  if not run.is_relative_to(course) or not re.fullmatch('[0-9a-f]{40}',a.code_commit):raise ValueError('Invalid private course path or code commit')
  if a.phase.startswith('model-') and not a.model:raise ValueError('Model is required')
  if any(not re.fullmatch(r'\d+',x) for x in a.afterok):raise ValueError('Only exact numeric own-job dependencies accepted')
+ if a.node and not re.fullmatch(r'[A-Za-z0-9_-]+',a.node):raise ValueError('Invalid exact node name')
  for path in (course,package,run):
   if any(c in str(path) for c in ',\n'):raise ValueError('Unsupported path in Slurm environment export')
  python=course/'.venv/bin/python'
@@ -26,6 +28,7 @@ def main():
   '--job-name=nlp25-'+a.phase+'-'+(a.model or 'all'),'--chdir='+str(package),
   '--output='+str(logs/'nlp25-%j.out'),'--error='+str(logs/'nlp25-%j.err'),'--export='+export]
  if a.phase in ('model-smoke','model-valid','model-dev','all'):command.append('--gres=gpu:a100:1')
+ if a.node:command.append('--nodelist='+a.node)
  if a.afterok:command.append('--dependency=afterok:'+':'.join(a.afterok))
  command.append(str(package/'scripts/retrieval25_job.sh'))
  print(json.dumps({'command':command,'mode':'submit' if a.confirm_submit else 'dry-run'},indent=2),flush=True)
