@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "hunterhahaha",
+  "experiment": "hybrid-v5-setrank-fuse",
+  "method": "Hybrid v5 SetRank + LightGBM 融合重排 (全库Qwen3.7混合召回+增量Rerank Top40)",
+  "hardware": "RTX 4060 Laptop 8GB + DashScope API",
+  "commit": "e86504922f5f680f2ac335231f8dc1d34eacd19e",
+  "seed": 42,
+  "config_sha256": "df83ebf78e150ea06f13f1b9d17e21beaad99653ff96039b31c3b15967175a84",
+  "bundle_sha256": "5b7a6ce8750ce96d9793d1a8988bd53b4834eed39346da0d30ff66f79caaba94"
+}
