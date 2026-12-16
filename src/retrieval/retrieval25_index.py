@@ -22,7 +22,7 @@ def build_index(model, config, data_file, out, code_sha):
         if not docs: break
         begin = len(ids); ids.extend(d for d,_ in docs)
         path = out/f'shard-{begin:07d}.npz'; done = path.with_suffix('.json')
-        sequences = []; parents = []; orders = []
+        sequences = []; parents = []; orders = []; slices = []
         for i, (_,text) in enumerate(docs,begin):
             tokens = tok.encode(text,add_special_tokens=False); spans = list(windows(len(tokens),capacity,config['chunk_overlap']))
             lengths.append(len(tokens)); counts.append(len(spans))
@@ -31,7 +31,7 @@ def build_index(model, config, data_file, out, code_sha):
                 if not seq: raise ValueError(f'Empty document cannot be encoded; explicit handling required: {data_file} doc={docs[i-begin][0]}')
                 if number == 0 and seq != tok(text,truncation=True,max_length=config['chunk_tokens'])['input_ids']:
                     raise ValueError('First chunk differs from original tokenizer truncation')
-                sequences.append(seq); parents.append(i); orders.append(number)
+                sequences.append(seq); parents.append(i); orders.append(number); slices.append((b,e))
         token_sha = fingerprint(sequences)
         if done.exists():
             rec = read(done)
@@ -41,7 +41,7 @@ def build_index(model, config, data_file, out, code_sha):
             tick = time.perf_counter(); parts = []; batch = config['document_batch']
             for b in range(0,len(sequences),batch): parts.append(model.encode(sequences[b:b+batch]).astype(np.float16))
             vectors = np.concatenate(parts)
-            atomic_array(path,vectors=vectors,parents=np.asarray(parents,dtype=np.int64),orders=np.asarray(orders,dtype=np.int32))
+            atomic_array(path,vectors=vectors,parents=np.asarray(parents,dtype=np.int64),orders=np.asarray(orders,dtype=np.int32),spans=np.asarray(slices,dtype=np.int64))
             rec = {'fingerprint':fp,'token_sha':token_sha,'sha256':digest(path),'chunks':len(sequences),
                    'begin':begin,'end':len(ids),'seconds':time.perf_counter()-tick}
             dump(done,rec)
@@ -51,7 +51,7 @@ def build_index(model, config, data_file, out, code_sha):
     with np.load(out/'shard-0000000.npz') as a: dim = a['vectors'].shape[1]
     # Canonical uncompressed mmap index: streams shards; no full-domain FP32 GPU allocation.
     arrays = {name:np.lib.format.open_memmap(out/(name+'.partial.npy'),mode='w+',dtype=dtype,shape=shape)
-              for name,dtype,shape in [('vectors',np.float16,(total,dim)),('parents',np.int64,(total,)),('orders',np.int32,(total,))]}
+              for name,dtype,shape in [('vectors',np.float16,(total,dim)),('parents',np.int64,(total,)),('orders',np.int32,(total,)),('spans',np.int64,(total,2))]}
     offset = 0
     for rec in shards:
         with np.load(out/f"shard-{rec['begin']:07d}.npz") as a:
@@ -60,10 +60,11 @@ def build_index(model, config, data_file, out, code_sha):
             offset = end
     for name,arr in arrays.items(): arr.flush()
     del arr; arrays.clear()
-    for name in ('vectors','parents','orders'): (out/(name+'.partial.npy')).replace(out/(name+'.npy'))
+    for name in ('vectors','parents','orders','spans'): (out/(name+'.partial.npy')).replace(out/(name+'.npy'))
     dump(out/'documents.json',{'ids':ids,'chunks_per_doc':counts,'token_lengths':lengths})
     rec = {'fingerprint':fp,'documents':len(ids),'chunks':total,'dim':dim,'seconds_this_invocation':time.perf_counter()-start,
-           'files':{p.name:digest(p) for p in [out/'vectors.npy',out/'parents.npy',out/'orders.npy',out/'documents.json']}}
+           'content_capacity':capacity,'overlap':config['chunk_overlap'],'span_definition':'[begin,end) in untruncated content tokens, excluding special tokens',
+           'files':{p.name:digest(p) for p in [out/'vectors.npy',out/'parents.npy',out/'orders.npy',out/'spans.npy',out/'documents.json']}}
     dump(out/'complete.json',rec); verify_index(out); return rec
 
 def verify_index(out):
@@ -78,6 +79,13 @@ def verify_index(out):
     if not np.array_equal(np.bincount(p,minlength=len(ids)),docs['chunks_per_doc']): raise ValueError('Missing chunks')
     first = np.r_[True,p[1:]!=p[:-1]]
     if not np.array_equal(p[first],np.arange(len(ids))) or np.any(o[first]!=0): raise ValueError('Missing first chunk')
+    spans=np.load(out/'spans.npy',mmap_mode='r');lengths=np.asarray(docs['token_lengths'],dtype=np.int64)
+    if spans.shape!=(len(p),2) or len(lengths)!=len(ids) or np.any(lengths<0):raise ValueError('Bad stored token spans/lengths')
+    start=o.astype(np.int64)*(rec['content_capacity']-rec['overlap'])
+    if not np.array_equal(spans[:,0],start) or not np.array_equal(spans[:,1],np.minimum(lengths[p],start+rec['content_capacity'])):
+        raise ValueError('Token slice boundaries differ from frozen chunk protocol')
+    expected=np.maximum(1,1+np.ceil(np.maximum(0,lengths-rec['content_capacity'])/(rec['content_capacity']-rec['overlap'])).astype(np.int64))
+    if not np.array_equal(expected,docs['chunks_per_doc']):raise ValueError('Full content coverage mismatch')
     for b in range(0,len(v),8192):
         block=v[b:b+8192].astype(np.float32)
         if not np.isfinite(block).all() or not np.allclose(np.linalg.norm(block,axis=1),1,atol=.003): raise ValueError('Bad normalized vectors')

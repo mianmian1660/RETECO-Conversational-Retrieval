@@ -45,6 +45,10 @@ class RetrievalTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);m=Encoder();out=root/'index';build_index(m,config(),corpus_fixture(root),out,'code')
    index=SearchIndex(out);q=m.encode([[2,5,7]])[0];scores=index.scores(q)
+   spans=np.load(out/'spans.npy');docs=read(out/'documents.json');parents=np.load(out/'parents.npy')
+   self.assertEqual(tuple(spans[0]),(0,512))
+   self.assertEqual(tuple(spans[1]),(384,docs['token_lengths'][0]))
+   self.assertEqual(spans[parents==0][-1,1],docs['token_lengths'][0])
    vectors=np.load(out/'vectors.npy').astype(np.float32);parents=np.load(out/'parents.npy');orders=np.load(out/'orders.npy')
    direct=vectors@q;expected=np.array([np.max(direct[parents==i]) for i in range(110)])
    np.testing.assert_allclose(scores['maxp'],expected,atol=2e-7)

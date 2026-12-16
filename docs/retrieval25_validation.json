@@ -221,7 +221,7 @@
   "synthetic_tests": {
     "count": 19,
     "status": "passed",
-    "log_sha256": "d89681272bdb0649817ac1b71530aed6dec1d4c62f42e51faf6be3c03206ae1f",
+    "log_sha256": "ccf60abc6e84b669e180097275101a0363be0bf6a5f5382144f8d9bcbc62ff5b",
     "scope": "CPU fake encoder full25/550 orchestration; actual pinned fast tokenizer regression; no actual GPU weights or quality claim"
   },
   "actual_gpu_smoke": "NOT YET RUN",
