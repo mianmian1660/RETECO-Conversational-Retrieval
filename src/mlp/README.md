@@ -27,9 +27,16 @@
 | 新 v2：拼接完整版 MLP (`03_mlp_v2_concat_full`) | 0.53006 | 0.82171 | 0.55729 |
 | 新 v2：门控完整版 MLP (`03_mlp_v2_gated_full`) | 0.53562 | 0.82171 | 0.56047 |
 | 新 v2：分路完整版 MLP (`03_mlp_v2_full`) | 0.53828 | 0.82171 | 0.56243 |
-| **新 v2：硬门控完整版 MLP (`03_mlp_v2_hardgate_full`)** | **0.54112** | 0.82171 | **0.56433** |
+| 新 v2：硬门控完整版 MLP (`03_mlp_v2_hardgate_full`) | 0.54112 | 0.82171 | 0.56433 |
+| 新 v2：5 折 Cosine+EMA 集成 (`03_mlp_v2_cv5_cos_ema_last`) | 0.54400 | 0.82171 | 0.57023 |
+| **新 v3（纯本地开源）：跨轮记忆 + 门控修复 + 域平权 + LambdaRank (`03_mlp_v3_local`)** | **0.55394** | 0.82171 | **0.58160** |
+| 新 v3（+百炼 Embedding）：`qwen3.7-text-embedding-flash` 14 维 (`03_mlp_v3_q37f`) | 0.56892 | 0.82171 | 0.60371 |
+| 新 v3（+百炼 Rerank Top-40）：门控分路 MLP (`03_mlp_v3_q37_gated`) | 0.62154 | 0.82171 | 0.65079 |
+| 新 v3（+百炼 Rerank Top-40）：宽残差 MLP (`03_mlp_v3_q37_flat`) | 0.62263 | 0.82171 | 0.64961 |
+| 新 v3（+百炼 Rerank Top-40）：5 折 LightGBM LambdaRank (`03_mlp_v3_q37_lgbm`) | 0.62196 | 0.82171 | 0.64971 |
+| **新 v3（+百炼全量 · 异构融合）：0.35 MLP + 0.65 LGBM (`03_mlp_v3_q37_fuse`)** | **0.62622** | 0.82171 | **0.65636** |
 
-> 评测协议：RETECO SemEval-2027 Track 2a（revision `c21e10ba8aa60eaa201f60fc4604364469c5ec17`），11 域等权宏平均，线性 gain nDCG@10；全部运行均通过 `audit.py` 候选集合不变量检查、`pytrec_eval` 独立复核（最大误差 `< 1e-12`）与官方 `format_checker.py` 校验。
+> 评测协议：RETECO SemEval-2027 Track 2a（revision `c21e10ba8aa60eaa201f60fc4604364469c5ec17`），11 域等权宏平均，线性 gain nDCG@10；全部运行均通过 `audit.py` 候选集合不变量检查与 `pytrec_eval` 独立复核。注：`dev` 为探索性公开开发集，未在隐藏盲测集上验证；所有 `03_mlp_v3_q37*` 运行使用了阿里云百炼商用 API（`qwen3.7-text-embedding-flash` / `qwen3.7-text-rerank`）抽取离线特征，与纯本地开源版 `03_mlp_v3_local` 严格区分口径。
 
 ### 三种子稳定性（`seed = 42 / 43 / 44`，官方 `dev` nDCG@10）
 
@@ -69,7 +76,11 @@
 | `dataset.py` | Query-wise / Global 归一化、特征分组掩码（`v1_dual` / `dual_lex` / `dual` / `concat` / `concat_sem` 等）与数据加载 |
 | `losses.py` | Listwise Softmax Cross-Entropy、Pairwise RankNet、Pointwise BCE |
 | `model.py` | `ResidualMLP` 与 `GatedDualMLP`（零初始化残差锚定） |
-| `run.py` | 统一 CLI：`train`（`valid` 选 epoch）、`ablation`（一键消融）、`refit`（全 `train` 多种子重拟合导出 `dev`） |
+| `run.py` | 统一 CLI：`train`（`valid` 选 epoch）、`ablation`（一键消融）、`refit`（全 `train` 多种子重拟合）、`cv`（对话级 K 折 CV + Sidecar 特征与集成推理） |
+| `build_v3_local.py` | 构建严格因果的多轮 Sidecar 特征：`v3_local`（18 维纯本地跨轮记忆 + Q/A 拆解 + 焦点词 + 秩百分位）与 `v3_q37_session`（10 维百炼跨轮记忆） |
+| `extract_bailian_emb.py` | 阿里云百炼 `qwen3.7-text-embedding-flash` 特征工厂（域内去重、`float16` 原始向量 + 14 维 Sidecar 特征、断点续传） |
+| `extract_bailian_rerank.py` | 阿里云百炼 `qwen3.7-text-rerank` Top-40 双视角（`full` + `curr`，T1 自动复用免重跑）特征工厂（每 5 轮断点续传 + 防 HTTP 400 截断） |
+| `lgbm_fuse.py` | 对话级 5 折 LightGBM LambdaRank 训练及严格基于 `train` OOF 寻权的异构融合工具 |
 | `analyze.py` | 读取 `audit.py` 逐 query 指标文件，统计按对话深度（`T1..T5+`）分层得分 |
 
 ## 4. 复跑命令（在仓库根目录执行）

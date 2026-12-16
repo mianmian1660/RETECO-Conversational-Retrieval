@@ -23,6 +23,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
 from common.base import run_path
 from evaluation.audit import read_checked
+from mlp.build_v3_local import (
+    V3_LOCAL_SCHEMA,
+    V3_Q37_SESSION_SCHEMA,
+    compute_local_session_carryover,
+    compute_q37_session_features,
+    extract_last_assistant,
+    within_query_rank_pct,
+)
 from mlp.dataset import (
     FEATURE_SETS,
     branch_slices,
@@ -31,6 +39,7 @@ from mlp.dataset import (
     query_wise_anchor,
     transform_features,
 )
+from mlp.lgbm_fuse import _flatten_bundles_for_lgbm, _simplex_grid
 from mlp.losses import compute_loss, lambdarank_ndcg10_loss, listwise_softmax_loss
 from mlp.model import build_model
 from mlp.prepare import (
@@ -991,6 +1000,102 @@ class BailianRerankTests(unittest.TestCase):
             # Domain balance gives dom_a (6q) and dom_b (2q) equal total weight
             _, _, _, _, weights = concat_tensors(ds, domain_balance=True)
             self.assertAlmostEqual(float(weights[:6].sum()), float(weights[6:].sum()), places=5)
+
+    def test_v3_session_carryover_strict_causality_and_depth_ordering(self):
+        # Deliberately pass turns out of order (depth 10 before depth 2 and depth 0)
+        rows = [
+            {'topic': 'c1_turn_11', 'conversation': 'c1', 'depth': 10},
+            {'topic': 'c1_turn_3', 'conversation': 'c1', 'depth': 2},
+            {'topic': 'c1_turn_1', 'conversation': 'c1', 'depth': 0},
+        ]
+        cands = np.array([
+            [5, 6, 7, 8],
+            [5, 6, 7, 8],
+            [5, 6, 7, 8],
+        ], dtype=np.int32)
+        bm25 = np.array([
+            [1.0, 2.0, 3.0, 10.0],  # depth 10 (row 0)
+            [2.0, 9.0, 1.0, 0.5],   # depth 2  (row 1): doc 6 is rank 1
+            [8.0, 3.0, 2.0, 1.0],   # depth 0  (row 2): doc 5 is rank 1
+        ], dtype=np.float32)
+        sem = np.array([
+            [0.1, 0.2, 0.3, 0.9],
+            [0.2, 0.8, 0.1, 0.1],
+            [0.7, 0.3, 0.2, 0.1],
+        ], dtype=np.float32)
+
+        out1 = compute_local_session_carryover(rows, cands, bm25, sem)
+        # Depth 0 (row 2) MUST be exact 0.0
+        self.assertTrue(np.allclose(out1[2], 0.0))
+        # Depth 2 (row 1): prev1 is depth 0 (row 2), where doc 5 had rank 0 -> rr=1.0, sem=0.7
+        self.assertAlmostEqual(float(out1[1, 0, 0]), 1.0, places=6)
+        self.assertAlmostEqual(float(out1[1, 0, 5]), 0.7, places=6)
+        # Depth 10 (row 0): prev1 is depth 2 (row 1) where doc 6 had rank 0 -> rr=1.0, t1 is depth 0 where doc 5 had rr=1.0
+        self.assertAlmostEqual(float(out1[0, 1, 0]), 1.0, places=6)
+        self.assertAlmostEqual(float(out1[0, 0, 2]), 1.0, places=6)
+
+        # Strict causality: perturbing depth 10 (future) and depth 2 (current) must NOT alter depth 2's carryover!
+        bm25_pert = bm25.copy()
+        sem_pert = sem.copy()
+        bm25_pert[0] = 999.0
+        bm25_pert[1] = -999.0
+        sem_pert[0] = 0.99
+        sem_pert[1] = 0.99
+        out2 = compute_local_session_carryover(rows, cands, bm25_pert, sem_pert)
+        np.testing.assert_array_equal(out1[1], out2[1])
+        np.testing.assert_array_equal(out1[2], out2[2])
+
+        # Same strict causality check for Qwen3.7 session carryover (cols 0..7)
+        q37f = sem.copy()
+        q37r = np.array([
+            [0.1, 0.2, 0.3, 0.95],
+            [0.2, 0.85, 0.1, 0.05],
+            [0.9, 0.4, 0.2, 0.1],
+        ], dtype=np.float32)
+        in40 = np.ones_like(q37r)
+        q_out1 = compute_q37_session_features(rows, cands, q37f, q37r, in40)
+        self.assertTrue(np.allclose(q_out1[2, :, :8], 0.0))
+        self.assertAlmostEqual(float(q_out1[1, 0, 3]), 0.9, places=6)   # prev1 q37r score from T1
+        self.assertAlmostEqual(float(q_out1[0, 1, 3]), 0.85, places=6)  # prev1 q37r score from depth 2
+        self.assertAlmostEqual(float(q_out1[0, 0, 5]), 0.9, places=6)   # t1 q37r score from T1
+
+        q37r_pert = q37r.copy()
+        q37r_pert[0] = 0.01
+        q37r_pert[1] = 0.01
+        q_out2 = compute_q37_session_features(rows, cands, q37f, q37r_pert, in40)
+        np.testing.assert_array_equal(q_out1[1, :, :8], q_out2[1, :, :8])
+
+        # Assistant extraction & rank percentile sanity
+        h = 'Q: q1\nA: first answer\nQ: q2\nA: second answer line 1\nsecond answer line 2'
+        self.assertEqual(extract_last_assistant(h), 'second answer line 1\nsecond answer line 2')
+        rp = within_query_rank_pct(np.array([[10.0, 5.0, 1.0]]))
+        np.testing.assert_allclose(rp[0], [1.0, 0.5, 0.0], atol=1e-6)
+        self.assertEqual(len(V3_LOCAL_SCHEMA['feature_names']), 18)
+        self.assertEqual(len(V3_Q37_SESSION_SCHEMA['feature_names']), 10)
+
+    def test_lgbm_flatten_and_simplex_grid(self):
+        ds = {
+            'bundles': [
+                {
+                    'x': np.zeros((4, 5, 3), dtype=np.float32),
+                    'labels': np.ones((4, 5), dtype=np.float32),
+                },
+                {
+                    'x': np.ones((2, 5, 3), dtype=np.float32),
+                    'labels': np.zeros((2, 5), dtype=np.float32),
+                },
+            ]
+        }
+        xf, yf, groups, wf = _flatten_bundles_for_lgbm(ds, domain_balance=True)
+        self.assertEqual(xf.shape, (30, 3))
+        self.assertEqual(yf.shape, (30,))
+        self.assertEqual(groups, [5, 5, 5, 5, 5, 5])
+        # Total weight of domain 0 (4*5 rows) equals total weight of domain 1 (2*5 rows)
+        self.assertAlmostEqual(float(wf[:20].sum()), float(wf[20:].sum()), places=5)
+        grid = list(_simplex_grid(3, step=0.25))
+        self.assertTrue(len(grid) > 0)
+        for w in grid:
+            self.assertAlmostEqual(sum(w), 1.0, places=6)
 
 
 if __name__ == '__main__':
