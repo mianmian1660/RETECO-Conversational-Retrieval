@@ -27,10 +27,11 @@ from mlp.dataset import (
     FEATURE_SETS,
     branch_slices,
     conversation_fold_mask,
+    load_split_dataset,
     query_wise_anchor,
     transform_features,
 )
-from mlp.losses import compute_loss, listwise_softmax_loss
+from mlp.losses import compute_loss, lambdarank_ndcg10_loss, listwise_softmax_loss
 from mlp.model import build_model
 from mlp.prepare import (
     FEATURE_NAMES,
@@ -41,9 +42,39 @@ from mlp.prepare import (
     min_distinct_term_proximity,
     prepare_domain,
 )
+from mlp.extract_bailian_emb import (
+    DashScopeEmbeddingClient,
+    QUERY_VIEWS,
+    _ContentFilterError,
+    _MalformedResponseError,
+    _parse_embeddings_response,
+    build_query_views,
+    build_sidecar_schema,
+    chunk_document,
+    compute_14_features,
+    compute_candidates_hash,
+    encode_texts_batched,
+    extract_assistant_history,
+    extract_domain,
+    extract_first_question,
+    l2_normalize,
+)
+from mlp.extract_bailian_rerank import (
+    DashScopeRerankClient,
+    _parse_rerank_response,
+    build_rerank_features,
+    build_rerank_query_text,
+    build_rerank_sidecar_schema,
+    enforce_request_token_budget,
+    estimate_rerank_tokens,
+    extract_domain_rerank,
+    select_funnel_topk,
+    truncate_document_for_rerank,
+)
 from mlp.run import (
     WeightAverager,
     build_lr_scheduler,
+    concat_tensors,
     ndcg_at_10_from_scores,
     train_cv,
     train_single,
@@ -345,6 +376,621 @@ class MlpCoreTests(unittest.TestCase):
             fit_convs = {rows[i]['conversation'] for i in range(len(rows)) if not mask[i]}
             self.assertFalse(val_convs & fit_convs)
         self.assertTrue(np.all(seen == 1))
+
+
+class _FakeEmbeddingClient:
+    """Deterministic offline embedding mock for unit testing Bailian extraction."""
+
+    def __init__(self, dimension: int = 16, fail_on_call: int = None):
+        self.dimension = dimension
+        self.fail_on_call = fail_on_call
+        self.calls = []
+        self.total_tokens = 0
+        self.total_requests = 0
+
+    def embed_batch(self, texts: list, text_type: str = 'document', instruct: str = '') -> np.ndarray:
+        call_idx = len(self.calls)
+        self.calls.append((list(texts), text_type, instruct))
+        if self.fail_on_call is not None and call_idx == self.fail_on_call:
+            raise RuntimeError('Simulated transient API failure')
+        vecs = np.zeros((len(texts), self.dimension), dtype=np.float32)
+        for i, t in enumerate(texts):
+            seed = int.from_bytes(t.encode('utf-8')[:8].ljust(8, b'\0'), 'little') ^ (len(t) * 131)
+            rng = np.random.default_rng(seed & 0xFFFFFFFF)
+            vecs[i] = rng.standard_normal(self.dimension).astype(np.float32)
+        self.total_tokens += sum(max(1, len(t) // 3) for t in texts)
+        self.total_requests += 1
+        return l2_normalize(vecs)
+
+
+class BailianEmbeddingTests(unittest.TestCase):
+    def test_query_views_parsing_and_document_chunking(self):
+        # T1 (empty history)
+        t1 = build_query_views({'query': 'What is photosynthesis?', 'history': 'No previous conversation.'})
+        self.assertEqual(t1['full'], 'What is photosynthesis?')
+        self.assertEqual(t1['curr'], 'What is photosynthesis?')
+        for k in ('hist', 'last', 'first', 'uhist', 'ahist'):
+            self.assertEqual(t1[k], '')
+
+        # Multi-turn Q:/A: history
+        hist = (
+            'Q: What is photosynthesis?\n'
+            'A: Plants convert light energy into chemical energy.\n'
+            'Q: Does it happen in chloroplasts?\n'
+            'A: Yes, chlorophyll absorbs sunlight inside thylakoids.'
+        )
+        t3 = build_query_views({'query': 'Can it run at night?', 'history': hist})
+        self.assertEqual(extract_first_question(hist), 'What is photosynthesis?')
+        self.assertIn('Plants convert light energy', extract_assistant_history(hist))
+        self.assertIn('chlorophyll absorbs sunlight', extract_assistant_history(hist))
+        self.assertNotIn('What is photosynthesis?', extract_assistant_history(hist))
+        self.assertIn('Does it happen in chloroplasts?', t3['last'])
+        self.assertIn('What is photosynthesis?', t3['uhist'])
+        self.assertIn('Does it happen in chloroplasts?', t3['uhist'])
+        self.assertNotIn('chlorophyll', t3['uhist'])
+
+        # Chunking: short -> 1 chunk, medium-long -> 2 chunks with overlap, very long -> head + tail
+        self.assertEqual(chunk_document('   '), [])
+        self.assertEqual(len(chunk_document('a' * 500, max_chunk_chars=6000)), 1)
+        ch_med = chunk_document('a' * 4000 + 'b' * 3000, max_chunk_chars=6000, overlap_chars=500, max_chunks=2)
+        self.assertEqual(len(ch_med), 2)
+        self.assertEqual(len(ch_med[0]), 6000)
+        self.assertEqual(len(ch_med[1]), 1500)
+        ch_long = chunk_document('x' * 7000 + 'm' * 5000 + 'z' * 7000, max_chunk_chars=6000, overlap_chars=500, max_chunks=2)
+        self.assertEqual(len(ch_long), 2)
+        self.assertTrue(ch_long[0].startswith('xxxx'))
+        self.assertTrue(ch_long[1].endswith('zzzz'))
+
+    def test_compute_14_features_masking_and_values(self):
+        # 4 docs: doc 0 has 2 chunks, docs 1..3 have 1 chunk each; dim = 4
+        doc_corpus_idx = np.array([10, 20, 30, 40], dtype=np.int32)
+        doc_offsets = np.array([0, 2, 3, 4, 5], dtype=np.int32)
+        doc_vecs = np.array([
+            [1.0, 0.0, 0.0, 0.0],  # doc 0 chunk 0
+            [0.0, 1.0, 0.0, 0.0],  # doc 0 chunk 1
+            [0.0, 1.0, 0.0, 0.0],  # doc 1
+            [0.0, 0.0, 1.0, 0.0],  # doc 2
+            [0.0, 0.0, 0.0, 1.0],  # doc 3
+        ], dtype=np.float16)
+
+        # 2 queries: Q0 is T1 (depth=0), Q1 is T2 (depth=1)
+        candidates = np.array([[10, 20, 30, 40], [10, 20, 30, 40]], dtype=np.int32)
+        depths = np.array([0, 1], dtype=np.int32)
+        q_vecs = np.zeros((2, len(QUERY_VIEWS), 4), dtype=np.float16)
+        q_valid = np.zeros((2, len(QUERY_VIEWS)), dtype=bool)
+
+        # Q0 (T1): only full and curr valid
+        q_vecs[0, 0] = [1.0, 0.0, 0.0, 0.0]
+        q_vecs[0, 1] = [1.0, 0.0, 0.0, 0.0]
+        q_valid[0, 0] = True
+        q_valid[0, 1] = True
+
+        # Q1 (T2): full/curr/hist/last valid
+        q_vecs[1, 0] = l2_normalize(np.array([[0.8, 0.6, 0.0, 0.0]]))[0].astype(np.float16)
+        q_vecs[1, 1] = [1.0, 0.0, 0.0, 0.0]
+        q_vecs[1, 2] = [0.0, 1.0, 0.0, 0.0]
+        q_vecs[1, 3] = l2_normalize(np.array([[0.6, 0.8, 0.0, 0.0]]))[0].astype(np.float16)
+        q_valid[1, :4] = True
+
+        feats = compute_14_features(
+            candidates, depths, doc_corpus_idx, doc_offsets, doc_vecs, q_vecs, q_valid
+        )
+        self.assertEqual(feats.shape, (2, 4, 14))
+        self.assertTrue(np.isfinite(feats).all())
+
+        # T1 checks: history views, sem_q_minus_h, joint_chunk, topic_sim_* all zero
+        self.assertTrue(np.allclose(feats[0, :, 2:7], 0.0))
+        self.assertTrue(np.allclose(feats[0, :, 9], 0.0))
+        self.assertTrue(np.allclose(feats[0, :, 10], 0.0))
+        self.assertTrue(np.allclose(feats[0, :, 12:14], 0.0))
+        # Doc 0 has 2 chunks ([1,0,0,0] and [0,1,0,0]) -> full_maxp=1.0, full_meanp=0.5, full_top2_meanp=0.5
+        self.assertAlmostEqual(float(feats[0, 0, 0]), 1.0, places=3)
+        self.assertAlmostEqual(float(feats[0, 0, 7]), 0.5, places=3)
+        self.assertAlmostEqual(float(feats[0, 0, 8]), 0.5, places=3)
+
+        # T2 checks: sem_q_minus_h = curr_maxp - hist_maxp; doc 0 matches curr on chunk 0 (1.0) & hist on chunk 1 (1.0)
+        self.assertAlmostEqual(float(feats[1, 0, 9]), 0.0, places=3)
+        # Joint chunk on doc 0 is 0 because chunk 0 has (1*0) and chunk 1 has (0*1)
+        self.assertAlmostEqual(float(feats[1, 0, 10]), 0.0, places=3)
+        # Topic drift is constant across candidates and equals dot(curr, hist)=0.0, dot(curr, last)=0.6
+        self.assertTrue(np.allclose(feats[1, :, 12], 0.0, atol=1e-3))
+        self.assertTrue(np.allclose(feats[1, :, 13], 0.6, atol=1e-2))
+
+    def test_extract_domain_dedup_save_raw_resume_and_recompute(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            data_dir = tmp_path / 'data'
+            mlp_data = tmp_path / 'mlp_data'
+            out_dir = tmp_path / 'extra'
+            dom = 'tiny'
+            (data_dir / dom).mkdir(parents=True)
+            (mlp_data / dom).mkdir(parents=True)
+
+            # 12 docs; train uses docs 0..7, dev uses docs 4..11 -> 12 union (4 shared!)
+            doc_ids = [f'd{i}' for i in range(12)]
+            with (data_dir / dom / 'documents.jsonl').open('w', encoding='utf-8') as f:
+                for i, did in enumerate(doc_ids):
+                    f.write(json.dumps({'doc_id': did, 'content': f'Document {i} about drones and battery {i}.'}) + '\n')
+
+            train_convs = [{
+                'id': 'c1',
+                'turns': [
+                    {'turn_id': '1', 'query': 'What is LiPo battery?', 'conversation_history': 'No previous conversation.'},
+                    {'turn_id': '2', 'query': 'How to charge it safely?',
+                     'conversation_history': 'Q: What is LiPo battery?\nA: A lithium polymer battery for drones.'},
+                ],
+            }]
+            dev_convs = [{
+                'id': 'c2',
+                'turns': [
+                    {'turn_id': '1', 'query': 'What is ESC?', 'conversation_history': 'No previous conversation.'},
+                ],
+            }]
+            (data_dir / dom / 'benchmark_train.json').write_text(json.dumps(train_convs), encoding='utf-8')
+            (data_dir / dom / 'benchmark_dev.json').write_text(json.dumps(dev_convs), encoding='utf-8')
+
+            (mlp_data / dom / 'document_ids.json').write_text(json.dumps(doc_ids), encoding='utf-8')
+            tr_cands = np.array([[0, 1, 2, 3, 4, 5], [2, 3, 4, 5, 6, 7]], dtype=np.int32)
+            dv_cands = np.array([[4, 5, 6, 7, 8, 9]], dtype=np.int32)
+            np.savez(mlp_data / dom / 'train.npz', candidates=tr_cands, depths=np.array([0, 1], dtype=np.int32))
+            np.savez(mlp_data / dom / 'dev.npz', candidates=dv_cands, depths=np.array([0], dtype=np.int32))
+            (mlp_data / dom / 'train.rows.json').write_text(json.dumps([
+                {'topic': 'c1_turn_1', 'conversation': 'c1', 'depth': 0, 'domain': dom},
+                {'topic': 'c1_turn_2', 'conversation': 'c1', 'depth': 1, 'domain': dom},
+            ]), encoding='utf-8')
+            (mlp_data / dom / 'dev.rows.json').write_text(json.dumps([
+                {'topic': 'c2_turn_1', 'conversation': 'c2', 'depth': 0, 'domain': dom},
+            ]), encoding='utf-8')
+
+            client = _FakeEmbeddingClient(dimension=16)
+            stat1 = extract_domain(
+                domain=dom, mlp_data_root=mlp_data, data_dir=data_dir, out_dir=out_dir,
+                splits=['train', 'dev'], client=client, model='qwen3.7-text-embedding-flash',
+                dimension=16, instruct='test instruct', prefix='q37f', batch_size=5, workers=2,
+                save_raw=True,
+            )
+            # Only docs 0..9 (10 unique docs, NOT 12, NOT 8+6=14) were encoded
+            self.assertEqual(stat1['unique_docs'], 10)
+            self.assertFalse(stat1['skipped'])
+            tr_npz = np.load(out_dir / dom / 'train.npz')
+            dv_npz = np.load(out_dir / dom / 'dev.npz')
+            self.assertEqual(tr_npz['features'].shape, (2, 6, 14))
+            self.assertEqual(dv_npz['features'].shape, (1, 6, 14))
+            self.assertEqual(str(dv_npz['candidates_hash']), compute_candidates_hash(dv_cands))
+            self.assertNotIn('labels', tr_npz.files)
+            self.assertNotIn('labels', dv_npz.files)
+            # Raw float16 vectors persisted
+            raw_docs = np.load(out_dir / dom / 'raw_embeddings' / 'docs.npz')
+            self.assertEqual(raw_docs['chunk_vectors'].dtype, np.float16)
+            self.assertEqual(raw_docs['chunk_vectors'].shape, (10, 16))
+
+            # Second run must skip cleanly with zero API requests
+            req_before = client.total_requests
+            stat2 = extract_domain(
+                domain=dom, mlp_data_root=mlp_data, data_dir=data_dir, out_dir=out_dir,
+                splits=['train', 'dev'], client=client, model='qwen3.7-text-embedding-flash',
+                dimension=16, instruct='test instruct', prefix='q37f', batch_size=5, workers=2,
+                save_raw=True,
+            )
+            self.assertTrue(stat2['skipped'])
+            self.assertEqual(client.total_requests, req_before)
+
+            # Offline recompute from raw_embeddings with client=None matches bit-for-bit
+            orig_tr = tr_npz['features'].copy()
+            extract_domain(
+                domain=dom, mlp_data_root=mlp_data, data_dir=data_dir, out_dir=out_dir,
+                splits=['train', 'dev'], client=None, model='qwen3.7-text-embedding-flash',
+                dimension=16, instruct='test instruct', prefix='q37f',
+                save_raw=True, recompute_features_only=True,
+            )
+            recomp_tr = np.load(out_dir / dom / 'train.npz')['features']
+            np.testing.assert_array_equal(orig_tr, recomp_tr)
+
+            # Mid-run checkpoint/resume in encode_texts_batched
+            ckpt = tmp_path / 'mid.ckpt.npz'
+            texts = [f'text item {i}' for i in range(9)]
+            failing_client = _FakeEmbeddingClient(dimension=16, fail_on_call=2)
+            with self.assertRaises(RuntimeError):
+                encode_texts_batched(
+                    failing_client, texts, text_type='document', batch_size=3, workers=1,
+                    checkpoint_path=ckpt, checkpoint_every_batches=1, label='test',
+                )
+            self.assertTrue(ckpt.exists())
+            ok_client = _FakeEmbeddingClient(dimension=16)
+            resumed = encode_texts_batched(
+                ok_client, texts, text_type='document', batch_size=3, workers=1,
+                checkpoint_path=ckpt, checkpoint_every_batches=1, label='test',
+            )
+            self.assertFalse(ckpt.exists())
+            self.assertEqual(resumed.shape, (9, 16))
+            # Only the 1 remaining batch (items 6..8) should have been requested after resume
+            self.assertEqual(ok_client.total_requests, 1)
+
+            # Schema check
+            schema = build_sidecar_schema('q37f')
+            self.assertEqual(len(schema['feature_names']), 14)
+            self.assertEqual(set(schema['branch_map'].keys()), set(schema['feature_names']))
+
+    def test_dashscope_response_parsing_and_bisection_fallback(self):
+        # 1) Positional fallback when `text_index` is absent but embeddings are valid
+        raw_no_idx = json.dumps({
+            'output': {'embeddings': [{'embedding': [3.0, 4.0]}, {'embedding': [0.0, 5.0]}]},
+            'usage': {'total_tokens': 12},
+        })
+        vecs, used = _parse_embeddings_response(raw_no_idx, n_texts=2, dimension=2)
+        self.assertEqual(used, 12)
+        np.testing.assert_allclose(vecs[0], [0.6, 0.8], atol=1e-5)
+        np.testing.assert_allclose(vecs[1], [0.0, 1.0], atol=1e-5)
+
+        # 2) Partial/malformed entry raises _MalformedResponseError (not raw KeyError)
+        raw_bad_item = json.dumps({
+            'output': {'embeddings': [{'text_index': 0, 'embedding': [1.0, 0.0]}, {'code': 'Error'}]},
+        })
+        with self.assertRaises(_MalformedResponseError):
+            _parse_embeddings_response(raw_bad_item, n_texts=2, dimension=2)
+
+        # 3) Batch bisection isolates single bad item while preserving all valid items
+        client = DashScopeEmbeddingClient(api_key='dummy', dimension=4, max_retries=0)
+
+        def fake_call(texts, text_type, instruct):
+            if 'BAD_ITEM' in texts:
+                raise _ContentFilterError('DataInspectionFailed')
+            out = np.ones((len(texts), 4), dtype=np.float32)
+            return l2_normalize(out)
+
+        client._call_once_with_retries = fake_call
+        res = client.embed_batch(['ok1', 'BAD_ITEM', 'ok2', 'ok3'], text_type='document')
+        self.assertEqual(res.shape, (4, 4))
+        self.assertEqual(client.skipped_items, 1)
+        np.testing.assert_allclose(np.linalg.norm(res[0]), 1.0, atol=1e-5)
+        np.testing.assert_allclose(res[1], np.zeros(4, dtype=np.float32), atol=1e-6)
+        np.testing.assert_allclose(np.linalg.norm(res[2]), 1.0, atol=1e-5)
+        np.testing.assert_allclose(np.linalg.norm(res[3]), 1.0, atol=1e-5)
+
+
+class _FakeRerankClient:
+    """Deterministic offline rerank mock with optional mid-run failure simulation."""
+
+    def __init__(self, fail_on_call: int = None):
+        self.fail_on_call = fail_on_call
+        self.calls = []
+        self.total_tokens = 0
+        self.total_requests = 0
+        self.skipped_docs = 0
+
+    def rerank(self, query: str, documents: list, instruct: str = '') -> tuple:
+        call_idx = len(self.calls)
+        self.calls.append((query, len(documents)))
+        if self.fail_on_call is not None and call_idx == self.fail_on_call:
+            raise RuntimeError('Simulated mid-run network drop')
+        scores = np.zeros(len(documents), dtype=np.float32)
+        q_words = set(query.lower().split())
+        for i, d in enumerate(documents):
+            d_words = set(d.lower().split())
+            overlap = len(q_words & d_words)
+            scores[i] = float(np.clip(0.15 + 0.12 * overlap + 0.003 * (len(documents) - i), 0.01, 0.99))
+        self.total_tokens += estimate_rerank_tokens(query, documents, instruct)
+        self.total_requests += 1
+        return scores, np.ones(len(documents), dtype=bool)
+
+
+class BailianRerankTests(unittest.TestCase):
+    def test_truncation_budget_parsing_and_bisection(self):
+        # 1) Document truncation & request token budget guard
+        huge = ' '.join(['word'] * 3000)
+        trunc = truncate_document_for_rerank(huge, max_words=1200, max_chars=5500)
+        self.assertLessEqual(len(trunc), 5500)
+        self.assertLessEqual(len(trunc.split()), 1200)
+        self.assertEqual(truncate_document_for_rerank('   '), '.')
+
+        docs = ['a' * 5000 for _ in range(40)]
+        guarded = enforce_request_token_budget('short query', docs, instruct='rank docs', max_request_tokens=10_000)
+        self.assertLessEqual(estimate_rerank_tokens('short query', guarded, 'rank docs'), 10_500)
+
+        # 2) Query builder
+        q_t1 = build_rerank_query_text({'query': 'What is ESC?', 'history': 'No previous conversation.'}, 'full')
+        q_c1 = build_rerank_query_text({'query': 'What is ESC?', 'history': 'No previous conversation.'}, 'curr')
+        self.assertEqual(q_t1, q_c1)
+
+        # 3) Response parsing (native + flat + malformed)
+        raw_native = json.dumps({
+            'output': {'results': [{'index': 1, 'relevance_score': 0.9}, {'index': 0, 'relevance_score': 0.2}]},
+            'usage': {'total_tokens': 55},
+        })
+        sc, tok = _parse_rerank_response(raw_native, n_docs=2)
+        self.assertEqual(tok, 55)
+        np.testing.assert_allclose(sc, [0.2, 0.9], atol=1e-6)
+
+        raw_bad = json.dumps({'output': {'results': [{'index': 0}]}})
+        with self.assertRaises(_MalformedResponseError):
+            _parse_rerank_response(raw_bad, n_docs=1)
+
+        # 4) Bisection isolates a single blocked doc while scoring the remaining docs
+        client = DashScopeRerankClient(api_key='dummy', max_retries=0)
+
+        def fake_call(query, docs_in, instruct):
+            if 'BLOCKED_DOC' in docs_in:
+                raise _ContentFilterError('DataInspectionFailed')
+            return np.full(len(docs_in), 0.75, dtype=np.float32)
+
+        client._call_once_with_retries = fake_call
+        scores, valid = client.rerank('q', ['good1', 'BLOCKED_DOC', 'good2', 'good3'])
+        self.assertEqual(client.skipped_docs, 1)
+        np.testing.assert_array_equal(valid, [True, False, True, True])
+        np.testing.assert_allclose(scores[valid], [0.75, 0.75, 0.75], atol=1e-6)
+
+    def test_rerank_funnel_t1_reuse_interrupt_resume_and_recompute(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            data_dir = tmp_path / 'data'
+            mlp_data = tmp_path / 'mlp_data'
+            emb_dir = tmp_path / 'emb'
+            out_dir = tmp_path / 'rerank_out'
+            dom = 'tiny'
+            (data_dir / dom).mkdir(parents=True)
+            (mlp_data / dom).mkdir(parents=True)
+            (emb_dir / dom).mkdir(parents=True)
+
+            doc_ids = [f'd{i}' for i in range(10)]
+            with (data_dir / dom / 'documents.jsonl').open('w', encoding='utf-8') as f:
+                for i, did in enumerate(doc_ids):
+                    f.write(json.dumps({'doc_id': did, 'content': f'Passage {i} about drone lipo battery motor {i}.'}) + '\n')
+
+            # train: 3 queries (1 T1 + 2 T2+); dev: 2 queries (1 T1 + 1 T2+)
+            train_convs = [{
+                'id': 'c1',
+                'turns': [
+                    {'turn_id': '1', 'query': 'What is lipo battery?', 'conversation_history': 'No previous conversation.'},
+                    {'turn_id': '2', 'query': 'How fast can it charge?',
+                     'conversation_history': 'Q: What is lipo battery?\nA: Drone power pack.'},
+                    {'turn_id': '3', 'query': 'What motor matches it?',
+                     'conversation_history': 'Q: What is lipo battery?\nA: Drone power pack.\nQ: How fast?\nA: 1C rate.'},
+                ],
+            }]
+            dev_convs = [{
+                'id': 'c2',
+                'turns': [
+                    {'turn_id': '1', 'query': 'What is motor KV?', 'conversation_history': 'No previous conversation.'},
+                    {'turn_id': '2', 'query': 'Does higher KV draw more current?',
+                     'conversation_history': 'Q: What is motor KV?\nA: RPM per volt.'},
+                ],
+            }]
+            (data_dir / dom / 'benchmark_train.json').write_text(json.dumps(train_convs), encoding='utf-8')
+            (data_dir / dom / 'benchmark_dev.json').write_text(json.dumps(dev_convs), encoding='utf-8')
+            (mlp_data / dom / 'document_ids.json').write_text(json.dumps(doc_ids), encoding='utf-8')
+
+            tr_cands = np.tile(np.arange(10, dtype=np.int32), (3, 1))
+            dv_cands = np.tile(np.arange(10, dtype=np.int32), (2, 1))
+            tr_bm25 = np.linspace(10.0, 1.0, 10, dtype=np.float32)[None, :].repeat(3, axis=0)
+            dv_bm25 = np.linspace(10.0, 1.0, 10, dtype=np.float32)[None, :].repeat(2, axis=0)
+            tr_depths = np.array([0, 1, 2], dtype=np.int32)
+            dv_depths = np.array([0, 1], dtype=np.int32)
+            np.savez(mlp_data / dom / 'train.npz', candidates=tr_cands, bm25_raw=tr_bm25, depths=tr_depths)
+            np.savez(mlp_data / dom / 'dev.npz', candidates=dv_cands, bm25_raw=dv_bm25, depths=dv_depths)
+
+            tr_rows = [
+                {'topic': 'c1_turn_1', 'conversation': 'c1', 'depth': 0, 'domain': dom},
+                {'topic': 'c1_turn_2', 'conversation': 'c1', 'depth': 1, 'domain': dom},
+                {'topic': 'c1_turn_3', 'conversation': 'c1', 'depth': 2, 'domain': dom},
+            ]
+            dv_rows = [
+                {'topic': 'c2_turn_1', 'conversation': 'c2', 'depth': 0, 'domain': dom},
+                {'topic': 'c2_turn_2', 'conversation': 'c2', 'depth': 1, 'domain': dom},
+            ]
+            (mlp_data / dom / 'train.rows.json').write_text(json.dumps(tr_rows), encoding='utf-8')
+            (mlp_data / dom / 'dev.rows.json').write_text(json.dumps(dv_rows), encoding='utf-8')
+
+            # Embedding sidecar: reverse preference so hybrid funnel picks mix of B1 + emb
+            tr_emb = np.zeros((3, 10, 14), dtype=np.float32)
+            tr_emb[:, :, 0] = np.linspace(0.1, 0.9, 10, dtype=np.float32)
+            dv_emb = np.zeros((2, 10, 14), dtype=np.float32)
+            dv_emb[:, :, 0] = np.linspace(0.1, 0.9, 10, dtype=np.float32)
+            np.savez(
+                emb_dir / dom / 'train.npz', features=tr_emb,
+                topics=np.asarray([r['topic'] for r in tr_rows]),
+                candidates_hash=np.asarray(compute_candidates_hash(tr_cands)),
+            )
+            np.savez(
+                emb_dir / dom / 'dev.npz', features=dv_emb,
+                topics=np.asarray([r['topic'] for r in dv_rows]),
+                candidates_hash=np.asarray(compute_candidates_hash(dv_cands)),
+            )
+
+            # 1) Simulate interruption mid-way through train:curr (after 3 train:full + 1 train:curr = call #4 fails!)
+            # Note: train has 3 full calls + 2 curr T2+ calls (T1 reused!). So call index 4 is the 2nd curr call!
+            failing_client = _FakeRerankClient(fail_on_call=4)
+            with self.assertRaises(RuntimeError):
+                extract_domain_rerank(
+                    domain=dom, mlp_data_root=mlp_data, emb_dir=emb_dir, data_dir=data_dir,
+                    out_dir=out_dir, splits=['train', 'dev'], views=['full', 'curr'],
+                    client=failing_client, model='qwen3.7-text-rerank', instruct='test',
+                    top_k=4, workers=1, checkpoint_every=1,
+                )
+            # train_full.npz MUST already be committed, and .train_curr_ckpt.npz MUST exist with 2/3 done (T1 + 1st T2+)
+            self.assertTrue((out_dir / dom / 'raw_rerank' / 'train_full.npz').exists())
+            ckpt_path = out_dir / dom / 'raw_rerank' / '.train_curr_ckpt.npz'
+            self.assertTrue(ckpt_path.exists())
+            ck = np.load(ckpt_path)
+            self.assertEqual(int(ck['done'].sum()), 2)
+
+            # 2) Resume with healthy client: MUST NOT re-run train_full (0 calls) nor first 2 queries of train_curr!
+            # Remaining calls expected: 1 (train:curr q2) + 2 (dev:full q0,q1) + 1 (dev:curr q1; q0 T1 reused!) = 4 calls!
+            resume_client = _FakeRerankClient()
+            stat = extract_domain_rerank(
+                domain=dom, mlp_data_root=mlp_data, emb_dir=emb_dir, data_dir=data_dir,
+                out_dir=out_dir, splits=['train', 'dev'], views=['full', 'curr'],
+                client=resume_client, model='qwen3.7-text-rerank', instruct='test',
+                top_k=4, workers=1, checkpoint_every=1,
+            )
+            self.assertFalse(stat['skipped'])
+            self.assertFalse(ckpt_path.exists())
+            self.assertEqual(resume_client.total_requests, 4)
+
+            # 3) Verify outputs: 6 dims, no NaN, no labels, T1 full==curr and q_minus_f==0, exactly 4 in_top4
+            tr_out = np.load(out_dir / dom / 'train.npz')
+            dv_out = np.load(out_dir / dom / 'dev.npz')
+            self.assertEqual(tr_out['features'].shape, (3, 10, 6))
+            self.assertEqual(dv_out['features'].shape, (2, 10, 6))
+            self.assertNotIn('labels', tr_out.files)
+            self.assertNotIn('labels', dv_out.files)
+            self.assertTrue(np.isfinite(tr_out['features']).all())
+            self.assertTrue(np.isfinite(dv_out['features']).all())
+            # in_top4 column (index 2) has exactly 4 ones per query
+            np.testing.assert_allclose(tr_out['features'][:, :, 2].sum(axis=1), [4.0, 4.0, 4.0])
+            # T1 (row 0): curr_score == full_score and q_minus_f == 0
+            np.testing.assert_allclose(tr_out['features'][0, :, 0], tr_out['features'][0, :, 3])
+            np.testing.assert_allclose(tr_out['features'][0, :, 5], 0.0)
+
+            # 4) Re-running complete domain skips cleanly with 0 API calls
+            req_before = resume_client.total_requests
+            stat2 = extract_domain_rerank(
+                domain=dom, mlp_data_root=mlp_data, emb_dir=emb_dir, data_dir=data_dir,
+                out_dir=out_dir, splits=['train', 'dev'], views=['full', 'curr'],
+                client=resume_client, model='qwen3.7-text-rerank', instruct='test',
+                top_k=4, workers=1,
+            )
+            self.assertTrue(stat2['skipped'])
+            self.assertEqual(resume_client.total_requests, req_before)
+
+            # 5) Offline recompute reproduces exact features with client=None
+            orig_feats = tr_out['features'].copy()
+            extract_domain_rerank(
+                domain=dom, mlp_data_root=mlp_data, emb_dir=emb_dir, data_dir=data_dir,
+                out_dir=out_dir, splits=['train', 'dev'], views=['full', 'curr'],
+                client=None, model='qwen3.7-text-rerank', instruct='test',
+                top_k=4, recompute_features_only=True,
+            )
+            np.testing.assert_array_equal(orig_feats, np.load(out_dir / dom / 'train.npz')['features'])
+
+            # 6) Schema check
+            sch = build_rerank_sidecar_schema(['full', 'curr'], prefix='q37r', top_k=40)
+            self.assertEqual(len(sch['feature_names']), 6)
+            self.assertEqual(set(sch['branch_map'].keys()), set(sch['feature_names']))
+
+    def test_phase0a_sidecar_loading_gated_fixes_and_lambdarank(self):
+        # 1) GatedDualMLP: mask_cross_history + gated_interaction + vector_gate + dual_head
+        rng = np.random.default_rng(2026)
+        raw = rng.uniform(0.1, 5.0, size=(3, 20, len(FEATURE_NAMES))).astype(np.float32)
+        bm25 = rng.uniform(0.1, 10.0, size=(3, 20)).astype(np.float32)
+        depth_idx = FEATURE_NAMES.index('depth_norm')
+        raw[0, :, depth_idx] = 0.0   # T1
+        raw[1, :, depth_idx] = 0.25  # T2
+        raw[2, :, depth_idx] = 0.5   # T3
+
+        x, names, _ = transform_features(raw, FEATURE_SETS['dual'], norm='query', add_gap_to_max=True)
+        slices = branch_slices(names)
+        self.assertGreater(len(slices['cross_hist_local']), 0)
+        model = build_model(
+            arch='gated', input_dim=len(names), slices=slices,
+            hidden_dims=(16, 16), residual=True, hard_gate=True,
+            gated_interaction=True, vector_gate=True, mask_cross_history=True, dual_head=True,
+        )
+        model.eval()
+        anchor = query_wise_anchor(bm25)
+
+        # Zero-init still reproduces exact BM25 order on T1 and T2+
+        with torch.no_grad():
+            s0 = model(torch.as_tensor(x), torch.as_tensor(anchor)).numpy()
+        for q in range(3):
+            np.testing.assert_array_equal(np.argsort(-s0[q], kind='stable'), np.argsort(-bm25[q], kind='stable'))
+
+        # Non-zero weights: perturbing BOTH h_idx AND history-only cross columns on T1 must NOT change T1 output
+        with torch.no_grad():
+            model.out.weight.fill_(0.25)
+            model.out_t1.weight.fill_(-0.35)
+        x_pert = x.copy()
+        x_pert[0, :, slices['h']] = 777.0
+        for loc in slices['cross_hist_local']:
+            x_pert[0, :, slices['cross'][loc]] = -888.0
+        with torch.no_grad():
+            sa, ga = model.forward_with_gate(torch.as_tensor(x), torch.as_tensor(anchor))
+            sb, _ = model.forward_with_gate(torch.as_tensor(x_pert), torch.as_tensor(anchor))
+        self.assertTrue(torch.all(ga[0] == 0.0))
+        self.assertTrue(torch.allclose(sa[0], sb[0], atol=1e-6))
+
+        # Dual head isolation: modifying out_t1 does not change T2+ (rows 1, 2)
+        with torch.no_grad():
+            model.out_t1.bias.fill_(99.0)
+            sc = model(torch.as_tensor(x), torch.as_tensor(anchor))
+        self.assertTrue(torch.allclose(sa[1:], sc[1:], atol=1e-6))
+        self.assertFalse(torch.allclose(sa[0], sc[0], atol=1e-3))
+
+        # 2) LambdaRank + listwise_lambda + sample_weights
+        y = torch.zeros(3, 12)
+        y[0, 5] = 1.0
+        y[2, 2] = 1.0
+        s_param = torch.zeros(3, 12, requires_grad=True)
+        w = torch.tensor([2.0, 1.0, 0.5])
+        opt = torch.optim.SGD([s_param], lr=0.5)
+        loss0 = float(compute_loss('listwise_lambda', s_param, y, temperature=0.7, sample_weights=w).item())
+        for _ in range(25):
+            opt.zero_grad()
+            loss = compute_loss('listwise_lambda', s_param, y, temperature=0.7, sample_weights=w)
+            loss.backward()
+            opt.step()
+        loss1 = float(compute_loss('listwise_lambda', s_param, y, temperature=0.7, sample_weights=w).item())
+        self.assertLess(loss1, loss0)
+        self.assertEqual(int(s_param[0].argmax().item()), 5)
+        self.assertEqual(int(s_param[2].argmax().item()), 2)
+        self.assertEqual(float(lambdarank_ndcg10_loss(s_param.detach(), torch.zeros(3, 12)).item()), 0.0)
+
+        # 3) Sidecar loading + alignment check + domain_balance weights
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for dom, n_q in (('dom_a', 6), ('dom_b', 2)):
+                ddir = root / 'mlp_data' / dom
+                ddir.mkdir(parents=True)
+                cands = np.tile(np.arange(10, dtype=np.int32), (n_q, 1))
+                feats = rng.uniform(0.0, 2.0, size=(n_q, 10, len(FEATURE_NAMES))).astype(np.float32)
+                bm = rng.uniform(0.0, 5.0, size=(n_q, 10)).astype(np.float32)
+                depths = np.arange(n_q, dtype=np.int32)
+                labels = np.zeros((n_q, 10), dtype=np.float32)
+                labels[:, 0] = 1.0
+                np.savez(
+                    ddir / 'train.npz', features=feats, bm25_raw=bm, candidates=cands,
+                    depths=depths, labels=labels, is_valid=np.zeros(n_q, dtype=bool),
+                )
+                rows = [{'topic': f'{dom}_t{i}', 'conversation': f'{dom}_c{i}', 'depth': i, 'domain': dom} for i in range(n_q)]
+                (ddir / 'train.rows.json').write_text(json.dumps(rows), encoding='utf-8')
+                (ddir / 'document_ids.json').write_text(json.dumps([f'doc{j}' for j in range(10)]), encoding='utf-8')
+
+                # Write sidecar tag `ext1` with 1 turn-level feature + 1 score-gap feature + 1 hist-cross feature
+                edir = root / 'extra_features' / 'ext1' / dom
+                edir.mkdir(parents=True)
+                ef = np.zeros((n_q, 10, 3), dtype=np.float32)
+                ef[:, :, 0] = 0.77  # turn-level constant
+                ef[:, :, 1] = rng.uniform(0.0, 1.0, size=(n_q, 10))
+                ef[:, :, 2] = rng.uniform(-1.0, 1.0, size=(n_q, 10))
+                np.savez(
+                    edir / 'train.npz',
+                    features=ef,
+                    topics=np.asarray([r['topic'] for r in rows]),
+                    candidates_hash=np.asarray(compute_candidates_hash(cands)),
+                )
+
+            (root / 'extra_features' / 'ext1' / 'meta.json').write_text(json.dumps({
+                'feature_names': ['ext_turn_sig', 'ext_score', 'ext_hist_diff'],
+                'branch_map': {'ext_turn_sig': 'context', 'ext_score': 'current', 'ext_hist_diff': 'cross'},
+                'turn_level_features': ['ext_turn_sig'],
+                'score_gap_features': ['ext_score'],
+                'history_only_cross_features': ['ext_hist_diff'],
+            }), encoding='utf-8')
+
+            ds = load_split_dataset(root, ['dom_a', 'dom_b'], 'train', extra_features=['ext1'], add_gate_context=True)
+            fnames = ds['feature_names']
+            self.assertIn('ext_turn_sig', fnames)
+            self.assertIn('ext_score_gap', fnames)
+            # Turn-level extra feature preserved (not centered to 0)
+            t_idx = fnames.index('ext_turn_sig')
+            self.assertAlmostEqual(float(ds['bundles'][0]['x'][0, 0, t_idx]), 0.77, places=5)
+            # Branch routing & history-only cross mask
+            sl = branch_slices(fnames, extra_meta=ds['extra_meta'])
+            self.assertIn(t_idx, sl['ctx'])
+            self.assertIn(fnames.index('ext_score'), sl['q'])
+            self.assertIn(fnames.index('ext_hist_diff'), [sl['cross'][loc] for loc in sl['cross_hist_local']])
+            # Domain balance gives dom_a (6q) and dom_b (2q) equal total weight
+            _, _, _, _, weights = concat_tensors(ds, domain_balance=True)
+            self.assertAlmostEqual(float(weights[:6].sum()), float(weights[6:].sum()), places=5)
 
 
 if __name__ == '__main__':

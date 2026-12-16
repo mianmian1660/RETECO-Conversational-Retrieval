@@ -365,11 +365,26 @@ def predict_and_export(
     return timings
 
 
-def concat_tensors(dataset: dict):
+def concat_tensors(dataset: dict, domain_balance: bool = False):
     xs = np.concatenate([b['x'] for b in dataset['bundles']], axis=0)
     anchors = np.concatenate([b['anchor'] for b in dataset['bundles']], axis=0)
     labels = np.concatenate([b['labels'] for b in dataset['bundles']], axis=0)
-    return xs, anchors, labels
+
+    if all(b.get('ideal_dcg10') is not None for b in dataset['bundles']):
+        ideals = np.concatenate([b['ideal_dcg10'] for b in dataset['bundles']], axis=0).astype(np.float32)
+    else:
+        ideals = None
+
+    if domain_balance:
+        counts = [len(b['x']) for b in dataset['bundles'] if len(b['x']) > 0]
+        mean_n = float(np.mean(counts)) if counts else 1.0
+        weights = np.concatenate(
+            [np.full(len(b['x']), mean_n / max(len(b['x']), 1), dtype=np.float32) for b in dataset['bundles']],
+            axis=0,
+        )
+    else:
+        weights = None
+    return xs, anchors, labels, ideals, weights
 
 
 def _fit_model_loop(
@@ -391,9 +406,11 @@ def _fit_model_loop(
     ema_decay: float = 0.99,
     swa_start_ratio: float = 0.7,
     select_mode: str = 'best',
+    domain_balance: bool = False,
+    lambda_weight: float = 1.0,
 ):
-    """Run training epochs with optional Warmup+Cosine LR and EMA/SWA weight averaging."""
-    xs, anchors, labels = concat_tensors(train_ds)
+    """Run training epochs with optional Warmup+Cosine LR, EMA/SWA, and domain balancing."""
+    xs, anchors, labels, ideals, weights = concat_tensors(train_ds, domain_balance=domain_balance)
     n_queries = len(xs)
     steps_per_epoch = max(1, math.ceil(n_queries / batch_size))
     total_steps = epochs * steps_per_epoch
@@ -439,10 +456,20 @@ def _fit_model_loop(
             bx = torch.as_tensor(xs[idx], dtype=torch.float32, device=device)
             ba = torch.as_tensor(anchors[idx], dtype=torch.float32, device=device)
             by = torch.as_tensor(labels[idx], dtype=torch.float32, device=device)
+            bidcg = None if ideals is None else torch.as_tensor(ideals[idx], dtype=torch.float32, device=device)
+            bw = None if weights is None else torch.as_tensor(weights[idx], dtype=torch.float32, device=device)
 
             optimizer.zero_grad(set_to_none=True)
             scores = model(bx, ba)
-            loss = compute_loss(loss_name, scores, by, temperature=temperature)
+            loss = compute_loss(
+                loss_name,
+                scores,
+                by,
+                temperature=temperature,
+                ideal_dcg10=bidcg,
+                sample_weights=bw,
+                lambda_weight=lambda_weight,
+            )
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
             optimizer.step()
@@ -523,6 +550,13 @@ def train_single(
     ema_decay: float = 0.99,
     swa_start_ratio: float = 0.7,
     select_mode: str = 'best',
+    extra_features: list = None,
+    gated_interaction: bool = False,
+    vector_gate: bool = False,
+    mask_cross_history: bool = False,
+    dual_head: bool = False,
+    domain_balance: bool = False,
+    lambda_weight: float = 1.0,
 ):
     device = resolve_device(device_str)
     seed_all(seed)
@@ -532,16 +566,18 @@ def train_single(
         root, domains, train_split,
         feature_set=feature_set, norm=norm, add_gap_to_max=add_gap,
         add_gate_context=add_gate_context,
+        extra_features=extra_features,
     )
     valid_ds = None if refit else load_split_dataset(
         root, domains, 'valid',
         feature_set=feature_set, norm=norm, add_gap_to_max=add_gap,
         global_stats=train_ds['global_stats'],
         add_gate_context=add_gate_context,
+        extra_features=extra_features,
     )
 
     feature_names = train_ds['feature_names']
-    slices = branch_slices(feature_names) if arch == 'gated' else None
+    slices = branch_slices(feature_names, extra_meta=train_ds.get('extra_meta')) if arch == 'gated' else None
     model = build_model(
         arch=arch,
         input_dim=len(feature_names),
@@ -551,6 +587,10 @@ def train_single(
         residual=residual,
         learn_anchor_scale=learn_scale,
         hard_gate=hard_gate,
+        gated_interaction=gated_interaction,
+        vector_gate=vector_gate,
+        mask_cross_history=mask_cross_history,
+        dual_head=dual_head,
     ).to(device)
 
     loop_res = _fit_model_loop(
@@ -572,6 +612,8 @@ def train_single(
         ema_decay=ema_decay,
         swa_start_ratio=swa_start_ratio,
         select_mode=('last' if refit else select_mode),
+        domain_balance=domain_balance,
+        lambda_weight=lambda_weight,
     )
     history = loop_res['history']
     best_epoch = loop_res['best_epoch'] if not refit else epochs
@@ -587,10 +629,13 @@ def train_single(
         {
             'state_dict': model.state_dict(),
             'config': {
-                'name': name, 'arch': arch, 'feature_set': feature_set, 'norm': norm,
-                'add_gap': add_gap, 'loss': loss_name, 'temperature': temperature,
+                'name': name, 'arch': arch, 'feature_set': feature_set, 'extra_features': list(extra_features or []),
+                'norm': norm, 'add_gap': add_gap, 'loss': loss_name, 'temperature': temperature,
+                'lambda_weight': lambda_weight, 'domain_balance': domain_balance,
                 'residual': residual, 'learn_scale': learn_scale,
                 'hard_gate': hard_gate, 'add_gate_context': add_gate_context,
+                'gated_interaction': gated_interaction, 'vector_gate': vector_gate,
+                'mask_cross_history': mask_cross_history, 'dual_head': dual_head,
                 'lr_schedule': lr_schedule, 'warmup_ratio': warmup_ratio, 'min_lr_ratio': min_lr_ratio,
                 'weight_avg': weight_avg, 'ema_decay': ema_decay, 'swa_start_ratio': swa_start_ratio,
                 'select_mode': ('last' if refit else select_mode),
@@ -613,12 +658,20 @@ def train_single(
         'device': str(device),
         'arch': arch,
         'feature_set': feature_set,
+        'extra_features': list(extra_features or []),
         'norm': norm,
         'add_gap': add_gap,
         'loss': loss_name,
+        'temperature': temperature,
+        'lambda_weight': lambda_weight,
+        'domain_balance': domain_balance,
         'residual': residual,
         'hard_gate': hard_gate,
         'add_gate_context': add_gate_context,
+        'gated_interaction': gated_interaction,
+        'vector_gate': vector_gate,
+        'mask_cross_history': mask_cross_history,
+        'dual_head': dual_head,
         'lr_schedule': lr_schedule,
         'warmup_ratio': warmup_ratio,
         'min_lr_ratio': min_lr_ratio,
@@ -644,6 +697,7 @@ def train_single(
         feature_set=feature_set, norm=norm, add_gap_to_max=add_gap,
         global_stats=train_ds['global_stats'],
         add_gate_context=add_gate_context,
+        extra_features=extra_features,
     )
     run_method = name if (seed == 42 or not refit) else f'{name}_s{seed}'
     predict_and_export(model, export_ds, root, target_split, run_method, device, export_gates=(arch == 'gated'))
@@ -699,6 +753,13 @@ def train_cv(
     ensemble_mode: str = 'zscore',
     export_dev: bool = False,
     export_oof: bool = False,
+    extra_features: list = None,
+    gated_interaction: bool = False,
+    vector_gate: bool = False,
+    mask_cross_history: bool = False,
+    dual_head: bool = False,
+    domain_balance: bool = False,
+    lambda_weight: float = 1.0,
 ):
     """Run conversation-level K-fold CV on official train, compute exact OOF nDCG@10,
     and optionally ensemble all fold models to predict dev.
@@ -708,6 +769,7 @@ def train_cv(
         root, domains, 'train',
         feature_set=feature_set, norm=norm, add_gap_to_max=add_gap,
         add_gate_context=add_gate_context,
+        extra_features=extra_features,
     )
     exact_idcg_used = all(b.get('ideal_dcg10') is not None for b in full_train_ds['bundles'])
 
@@ -738,6 +800,7 @@ def train_cv(
                 feature_set=feature_set, norm=norm, add_gap_to_max=add_gap,
                 add_gate_context=add_gate_context,
                 fold_idx=fold_idx, n_folds=n_folds, fold_seed=fold_seed,
+                extra_features=extra_features,
             )
             val_ds = load_split_dataset(
                 root, domains, 'valid',
@@ -745,9 +808,10 @@ def train_cv(
                 global_stats=fit_ds['global_stats'],
                 add_gate_context=add_gate_context,
                 fold_idx=fold_idx, n_folds=n_folds, fold_seed=fold_seed,
+                extra_features=extra_features,
             )
             feature_names = fit_ds['feature_names']
-            slices = branch_slices(feature_names) if arch == 'gated' else None
+            slices = branch_slices(feature_names, extra_meta=fit_ds.get('extra_meta')) if arch == 'gated' else None
             model = build_model(
                 arch=arch,
                 input_dim=len(feature_names),
@@ -757,6 +821,10 @@ def train_cv(
                 residual=residual,
                 learn_anchor_scale=learn_scale,
                 hard_gate=hard_gate,
+                gated_interaction=gated_interaction,
+                vector_gate=vector_gate,
+                mask_cross_history=mask_cross_history,
+                dual_head=dual_head,
             ).to(device)
 
             loop_res = _fit_model_loop(
@@ -778,6 +846,8 @@ def train_cv(
                 ema_decay=ema_decay,
                 swa_start_ratio=swa_start_ratio,
                 select_mode=select_mode,
+                domain_balance=domain_balance,
+                lambda_weight=lambda_weight,
             )
 
             for rec in loop_res['history']:
@@ -803,10 +873,14 @@ def train_cv(
                 {
                     'state_dict': model.state_dict(),
                     'config': {
-                        'name': name, 'arch': arch, 'feature_set': feature_set, 'norm': norm,
-                        'add_gap': add_gap, 'loss': loss_name, 'temperature': temperature,
+                        'name': name, 'arch': arch, 'feature_set': feature_set,
+                        'extra_features': list(extra_features or []),
+                        'norm': norm, 'add_gap': add_gap, 'loss': loss_name, 'temperature': temperature,
+                        'lambda_weight': lambda_weight, 'domain_balance': domain_balance,
                         'residual': residual, 'learn_scale': learn_scale,
                         'hard_gate': hard_gate, 'add_gate_context': add_gate_context,
+                        'gated_interaction': gated_interaction, 'vector_gate': vector_gate,
+                        'mask_cross_history': mask_cross_history, 'dual_head': dual_head,
                         'lr_schedule': lr_schedule, 'warmup_ratio': warmup_ratio, 'min_lr_ratio': min_lr_ratio,
                         'weight_avg': weight_avg, 'ema_decay': ema_decay, 'swa_start_ratio': swa_start_ratio,
                         'select_mode': select_mode, 'ensemble_mode': ensemble_mode,
@@ -853,6 +927,23 @@ def train_cv(
         oof_scores[dom] = (oof_score_sum[dom] / float(len(seeds))).astype(np.float32)
 
     oof_macro, oof_per_domain = evaluate_scores_ndcg(oof_scores, full_train_ds)
+    oof_t1_vals, oof_t2_vals = [], []
+    for b in full_train_ds['bundles']:
+        dom = b['domain']
+        depths = b['arrays']['depths']
+        labels = b['labels']
+        ideals = b.get('ideal_dcg10')
+        for qi in range(len(labels)):
+            sc = ndcg_at_10_from_scores(
+                oof_scores[dom][qi], labels[qi],
+                ideal_dcg10=(None if ideals is None else float(ideals[qi])),
+            )
+            if int(depths[qi]) == 0:
+                oof_t1_vals.append(sc)
+            else:
+                oof_t2_vals.append(sc)
+    oof_t1_mean = float(np.mean(oof_t1_vals)) if oof_t1_vals else 0.0
+    oof_t2_mean = float(np.mean(oof_t2_vals)) if oof_t2_vals else 0.0
     # Also compute epoch-0 (B1) exact macro nDCG@10 on full train for reference
     b1_scores = {b['domain']: b['anchor'] for b in full_train_ds['bundles']}
     b1_macro, _ = evaluate_scores_ndcg(b1_scores, full_train_ds)
@@ -880,12 +971,20 @@ def train_cv(
         'select_mode': select_mode,
         'arch': arch,
         'feature_set': feature_set,
+        'extra_features': list(extra_features or []),
         'norm': norm,
         'add_gap': add_gap,
         'loss': loss_name,
+        'temperature': temperature,
+        'lambda_weight': lambda_weight,
+        'domain_balance': domain_balance,
         'residual': residual,
         'hard_gate': hard_gate,
         'add_gate_context': add_gate_context,
+        'gated_interaction': gated_interaction,
+        'vector_gate': vector_gate,
+        'mask_cross_history': mask_cross_history,
+        'dual_head': dual_head,
         'lr_schedule': lr_schedule,
         'warmup_ratio': warmup_ratio,
         'min_lr_ratio': min_lr_ratio,
@@ -895,6 +994,8 @@ def train_cv(
         'exact_idcg': exact_idcg_used,
         'b1_train_macro_ndcg10': b1_macro,
         'oof_macro_ndcg10': oof_macro,
+        'oof_t1_ndcg10': oof_t1_mean,
+        'oof_t2_ndcg10': oof_t2_mean,
         'oof_per_domain': oof_per_domain,
         'fold_mean_ndcg10': float(np.mean(fold_selected_vals)),
         'fold_std_ndcg10': float(np.std(fold_selected_vals)),
@@ -930,6 +1031,7 @@ def train_cv(
                     feature_set=feature_set, norm=norm, add_gap_to_max=add_gap,
                     global_stats=gs,
                     add_gate_context=add_gate_context,
+                    extra_features=extra_features,
                 )
                 for gs in trained_global_stats
             ]
@@ -938,6 +1040,7 @@ def train_cv(
                 root, domains, 'dev',
                 feature_set=feature_set, norm=norm, add_gap_to_max=add_gap,
                 add_gate_context=add_gate_context,
+                extra_features=extra_features,
             )
             dev_datasets = [dev_ds] * len(trained_models)
 
@@ -955,8 +1058,8 @@ def train_cv(
     idcg_tag = 'exact-IDCG' if exact_idcg_used else 'pool-IDCG'
     print(
         f'[{name}] {n_folds}-fold CV ({len(seeds)} seed(s), {idcg_tag}, {lr_schedule}/{weight_avg}/{select_mode}): '
-        f'B1={b1_macro:.5f} -> OOF={oof_macro:.5f} '
-        f'(fold_mean={summary["fold_mean_ndcg10"]:.5f} ± {summary["fold_std_ndcg10"]:.5f}, '
+        f'B1={b1_macro:.5f} -> OOF={oof_macro:.5f} (T1={oof_t1_mean:.5f}, T2+={oof_t2_mean:.5f}, '
+        f'fold_mean={summary["fold_mean_ndcg10"]:.5f} ± {summary["fold_std_ndcg10"]:.5f}, '
         f'best_cv_ep={best_cv_epoch}: {summary["best_cv_epoch_ndcg10"]:.5f}, '
         f'last_cv_ep={epochs}: {summary["last_cv_epoch_ndcg10"]:.5f})'
         + (' -> exported dev ensemble' if export_dev else ''),
@@ -1015,12 +1118,19 @@ def parse_args():
         sp.add_argument('--name', required=True, help='Method name (prefix with 03_mlp_ for audit.py invariant check)')
         sp.add_argument('--arch', choices=['mlp', 'gated'], default='mlp')
         sp.add_argument('--feature-set', choices=sorted(FEATURE_SETS.keys()), default='dual')
+        sp.add_argument('--extra-features', nargs='+', default=None, help='Sidecar tags under <root>/extra_features/')
         sp.add_argument('--norm', choices=['query', 'global', 'none'], default='query')
         sp.add_argument('--no-gap', action='store_true')
-        sp.add_argument('--loss', choices=['listwise', 'pairwise', 'bce'], default='listwise')
+        sp.add_argument('--loss', choices=['listwise', 'pairwise', 'bce', 'lambdarank', 'listwise_lambda'], default='listwise')
+        sp.add_argument('--lambda-weight', type=float, default=1.0, help='Weight on LambdaRank term in listwise_lambda')
+        sp.add_argument('--domain-balance', action='store_true', help='Weight each query by 1/N_domain for equal 11-domain macro balance')
         sp.add_argument('--no-residual', action='store_true')
         sp.add_argument('--hard-gate', action='store_true')
         sp.add_argument('--gate-context', action='store_true')
+        sp.add_argument('--gated-interaction', action='store_true', help='Modulate hq*hh interaction by gate (closes ungated bypass)')
+        sp.add_argument('--vector-gate', action='store_true', help='Use channel-wise vector gate instead of scalar gate')
+        sp.add_argument('--mask-cross-history', action='store_true', help='Zero out history-only x_cross features on T1 (has_history==0)')
+        sp.add_argument('--dual-head', action='store_true', help='Separate residual output heads for T1 vs T2+')
 
     p_train = sub.add_parser('train', help='Train one MLP variant on fit and evaluate on valid')
     add_common(p_train)
@@ -1067,6 +1177,13 @@ def main():
             min_lr_ratio=args.min_lr_ratio, weight_avg=args.weight_avg,
             ema_decay=args.ema_decay, swa_start_ratio=args.swa_start_ratio,
             select_mode=args.select_mode,
+            extra_features=args.extra_features,
+            gated_interaction=args.gated_interaction,
+            vector_gate=args.vector_gate,
+            mask_cross_history=args.mask_cross_history,
+            dual_head=args.dual_head,
+            domain_balance=args.domain_balance,
+            lambda_weight=args.lambda_weight,
         )
     elif args.cmd == 'ablation':
         results = []
@@ -1105,6 +1222,13 @@ def main():
                 lr_schedule=args.lr_schedule, warmup_ratio=args.warmup_ratio,
                 min_lr_ratio=args.min_lr_ratio, weight_avg=args.weight_avg,
                 ema_decay=args.ema_decay, swa_start_ratio=args.swa_start_ratio,
+                extra_features=args.extra_features,
+                gated_interaction=args.gated_interaction,
+                vector_gate=args.vector_gate,
+                mask_cross_history=args.mask_cross_history,
+                dual_head=args.dual_head,
+                domain_balance=args.domain_balance,
+                lambda_weight=args.lambda_weight,
             )
     elif args.cmd == 'cv':
         train_cv(
@@ -1121,6 +1245,13 @@ def main():
             ema_decay=args.ema_decay, swa_start_ratio=args.swa_start_ratio,
             select_mode=args.select_mode, ensemble_mode=args.ensemble_mode,
             export_dev=args.export_dev, export_oof=args.export_oof,
+            extra_features=args.extra_features,
+            gated_interaction=args.gated_interaction,
+            vector_gate=args.vector_gate,
+            mask_cross_history=args.mask_cross_history,
+            dual_head=args.dual_head,
+            domain_balance=args.domain_balance,
+            lambda_weight=args.lambda_weight,
         )
 
 

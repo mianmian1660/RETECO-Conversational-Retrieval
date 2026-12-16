@@ -5,12 +5,65 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import hashlib
 import json
 import math
 import numpy as np
 
 from common.base import DATA as DEFAULT_DATA_DIR, read_run, run_path
 from mlp.prepare import FEATURE_GROUPS, FEATURE_NAMES, SCORE_GAP_FEATURES, TURN_LEVEL_FEATURES
+
+BASE_HISTORY_ONLY_CROSS_FEATURES = frozenset({
+    'cover_product',
+    'bm25_q_minus_h',
+    'history_only_signal',
+    'joint_maxp_cover',
+    'qh_cross_prox',
+    'sem_q_minus_h',
+})
+
+
+def compute_candidates_hash(candidates: np.ndarray) -> str:
+    """Deterministic SHA256 fingerprint of a (N, K) candidate index matrix."""
+    arr = np.ascontiguousarray(candidates, dtype=np.int64)
+    return hashlib.sha256(arr.tobytes()).hexdigest()
+
+
+def load_extra_feature_meta(root: Path, extra_features: list = None) -> dict:
+    """Load and merge Sidecar meta.json schemas from `<root>/extra_features/<tag>/`."""
+    tags = list(extra_features or [])
+    extra_names = []
+    branch_map = {}
+    turn_level = set(TURN_LEVEL_FEATURES)
+    score_gap = set(SCORE_GAP_FEATURES)
+    history_only_cross = set(BASE_HISTORY_ONLY_CROSS_FEATURES)
+    seen = set(FEATURE_NAMES)
+
+    for tag in tags:
+        meta_path = Path(root) / 'extra_features' / tag / 'meta.json'
+        if not meta_path.exists():
+            raise FileNotFoundError(f'Extra feature meta.json not found: {meta_path}')
+        meta = json.loads(meta_path.read_text(encoding='utf-8'))
+        names = list(meta['feature_names'])
+        for n in names:
+            if n in seen:
+                raise ValueError(f'Duplicate extra feature name `{n}` in sidecar tag `{tag}`')
+            seen.add(n)
+        extra_names.extend(names)
+        branch_map.update(meta.get('branch_map') or {})
+        turn_level.update(meta.get('turn_level_features') or [])
+        score_gap.update(meta.get('score_gap_features') or [])
+        history_only_cross.update(meta.get('history_only_cross_features') or [])
+
+    return {
+        'tags': tags,
+        'extra_names': extra_names,
+        'all_names': list(FEATURE_NAMES) + extra_names,
+        'branch_map': branch_map,
+        'turn_level_features': frozenset(turn_level),
+        'score_gap_features': frozenset(score_gap),
+        'history_only_cross_features': frozenset(history_only_cross),
+    }
 
 NAME_TO_IDX = {name: i for i, name in enumerate(FEATURE_NAMES)}
 
@@ -70,13 +123,20 @@ def transform_features(
     norm: str = 'query',
     add_gap_to_max: bool = True,
     global_stats: tuple = None,
+    feature_names: list = None,
+    turn_level_features=None,
+    score_gap_features=None,
 ):
     """Normalize (N, K, D_all) -> (N, K, D_out) with Query-wise or Global normalization."""
-    names = [FEATURE_NAMES[i] for i in selected_indices]
+    all_names = FEATURE_NAMES if feature_names is None else feature_names
+    turn_set = TURN_LEVEL_FEATURES if turn_level_features is None else turn_level_features
+    gap_set = SCORE_GAP_FEATURES if score_gap_features is None else score_gap_features
+
+    names = [all_names[i] for i in selected_indices]
     x = raw_features[:, :, selected_indices].astype(np.float32, copy=True)
 
     if norm == 'query':
-        doc_cols = [j for j, n in enumerate(names) if n not in TURN_LEVEL_FEATURES]
+        doc_cols = [j for j, n in enumerate(names) if n not in turn_set]
         out_parts = []
         normed = x.copy()
         if doc_cols:
@@ -90,7 +150,7 @@ def transform_features(
         out_names = list(names)
 
         if add_gap_to_max:
-            gap_cols = [j for j, n in enumerate(names) if n in SCORE_GAP_FEATURES]
+            gap_cols = [j for j, n in enumerate(names) if n in gap_set]
             if gap_cols:
                 sub = x[:, :, gap_cols]
                 gap = sub - sub.max(axis=1, keepdims=True)
@@ -117,12 +177,24 @@ def transform_features(
     raise ValueError(f'Unknown norm mode: {norm}')
 
 
-def branch_slices(transformed_names: list) -> dict:
+def branch_slices(transformed_names: list, extra_meta: dict = None) -> dict:
     """Return index lists for GatedDualMLP branches given transformed feature names."""
     q_base = set(FEATURE_GROUPS['current'])
     h_base = set(FEATURE_GROUPS['history'])
     ctx_base = set(FEATURE_GROUPS['context']) | {'has_history', 'b0_b1_top10_overlap'}
+    hist_cross_set = set(BASE_HISTORY_ONLY_CROSS_FEATURES)
+    if extra_meta:
+        for fname, br in (extra_meta.get('branch_map') or {}).items():
+            if br == 'current':
+                q_base.add(fname)
+            elif br == 'history':
+                h_base.add(fname)
+            elif br == 'context':
+                ctx_base.add(fname)
+        hist_cross_set.update(extra_meta.get('history_only_cross_features') or [])
+
     q_idx, h_idx, ctx_idx, cross_idx = [], [], [], []
+    cross_hist_local = []
     has_history_idx = None
     for i, name in enumerate(transformed_names):
         base_name = name[:-4] if name.endswith('_gap') else name
@@ -135,8 +207,17 @@ def branch_slices(transformed_names: list) -> dict:
             if name == 'has_history' or (name == 'depth_norm' and has_history_idx is None):
                 has_history_idx = i
         else:
+            if base_name in hist_cross_set:
+                cross_hist_local.append(len(cross_idx))
             cross_idx.append(i)
-    return {'q': q_idx, 'h': h_idx, 'ctx': ctx_idx, 'cross': cross_idx, 'has_history': has_history_idx}
+    return {
+        'q': q_idx,
+        'h': h_idx,
+        'ctx': ctx_idx,
+        'cross': cross_idx,
+        'cross_hist_local': cross_hist_local,
+        'has_history': has_history_idx,
+    }
 
 
 def _compute_b0_b1_overlap(root: Path, domain: str, npz_split: str, rows: list) -> np.ndarray:
@@ -218,13 +299,40 @@ def load_domain_bundle(
     fold_idx: int = None,
     n_folds: int = 5,
     fold_seed: int = 42,
+    extra_features: list = None,
 ):
-    """Load one domain's cached .npz, row metadata, and document_ids."""
+    """Load one domain's cached .npz, optional aligned Sidecar features, row metadata, and document_ids."""
     folder = root / 'mlp_data' / domain
     npz_split = 'train' if split in ('fit', 'valid', 'train') else 'dev'
     arrays = dict(np.load(folder / f'{npz_split}.npz'))
     rows = json.loads((folder / f'{npz_split}.rows.json').read_text(encoding='utf-8'))
     doc_ids = json.loads((folder / 'document_ids.json').read_text(encoding='utf-8'))
+
+    if extra_features:
+        expected_topics = [r['topic'] for r in rows]
+        expected_cand_hash = compute_candidates_hash(arrays['candidates'])
+        feat_parts = [arrays['features'].astype(np.float32, copy=False)]
+        for tag in extra_features:
+            ext_path = Path(root) / 'extra_features' / tag / domain / f'{npz_split}.npz'
+            if not ext_path.exists():
+                raise FileNotFoundError(f'Extra feature file missing: {ext_path}')
+            ext = np.load(ext_path)
+            assert 'labels' not in ext.files and 'ideal_dcg10' not in ext.files, (
+                f'Leakage violation: labels found in sidecar {ext_path}'
+            )
+            assert ext['topics'].tolist() == expected_topics, (
+                f'Topic order mismatch in sidecar {ext_path}'
+            )
+            assert str(ext['candidates_hash']) == expected_cand_hash, (
+                f'Candidate matrix hash mismatch in sidecar {ext_path}'
+            )
+            ext_feats = ext['features'].astype(np.float32, copy=False)
+            assert ext_feats.shape[:2] == arrays['features'].shape[:2], (
+                f'Shape mismatch in sidecar {ext_path}: {ext_feats.shape} vs {arrays["features"].shape}'
+            )
+            assert np.isfinite(ext_feats).all(), f'Non-finite values in sidecar {ext_path}'
+            feat_parts.append(ext_feats)
+        arrays['features'] = np.concatenate(feat_parts, axis=-1).astype(np.float32)
 
     if npz_split == 'train' and 'ideal_dcg10' not in arrays:
         exact_idcg = _compute_exact_train_ideal_dcg10(root, domain, rows, doc_ids)
@@ -261,12 +369,19 @@ def load_split_dataset(
     fold_idx: int = None,
     n_folds: int = 5,
     fold_seed: int = 42,
+    extra_features: list = None,
 ):
     """Load and normalize multiple domains for a split ('fit', 'valid', 'train', 'dev')."""
-    selected = FEATURE_SETS[feature_set]
+    extra_tags = list(extra_features or [])
+    extra_meta = load_extra_feature_meta(root, extra_tags)
+    base_selected = list(FEATURE_SETS[feature_set])
+    extra_selected = list(range(len(FEATURE_NAMES), len(extra_meta['all_names'])))
+    selected = base_selected + extra_selected
+
     bundles = [
         load_domain_bundle(
             root, d, split, fold_idx=fold_idx, n_folds=n_folds, fold_seed=fold_seed,
+            extra_features=extra_tags,
         )
         for d in domains
     ]
@@ -287,6 +402,9 @@ def load_split_dataset(
             norm=norm,
             add_gap_to_max=add_gap_to_max,
             global_stats=global_stats,
+            feature_names=extra_meta['all_names'],
+            turn_level_features=extra_meta['turn_level_features'],
+            score_gap_features=extra_meta['score_gap_features'],
         )
         if add_gate_context:
             n_q, k_c, _ = x_norm.shape
@@ -306,4 +424,5 @@ def load_split_dataset(
         'bundles': bundles,
         'feature_names': out_names,
         'global_stats': global_stats,
+        'extra_meta': extra_meta,
     }
