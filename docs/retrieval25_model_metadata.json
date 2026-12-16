@@ -1,0 +1,791 @@
+{
+  "models": {
+    "diver_06": {
+      "repo": "AQ-MedAI/Diver-Retriever-0.6B",
+      "revision": "9ce2a1e8acae4342c453e1a18b71d468c4c81e39",
+      "files": [
+        {
+          "rfilename": ".gitattributes",
+          "blobId": "52373fe24473b1aa44333d318f578ae6bf04b49b",
+          "size": 1570
+        },
+        {
+          "rfilename": "1_Pooling/config.json",
+          "blobId": "b6291baabbc39f9792d6759883a47d7d5bd0fbcf",
+          "size": 313
+        },
+        {
+          "rfilename": "README.md",
+          "blobId": "667fab244cccdda6caf441de9c4ae21eb5f3dcdc",
+          "size": 25499
+        },
+        {
+          "rfilename": "added_tokens.json",
+          "blobId": "b54f9135e44c1e81047e8d05cb027af8bc039eed",
+          "size": 707
+        },
+        {
+          "rfilename": "config.json",
+          "blobId": "3e0ac7b8b2527f21c25bc2180d4e1e0451a04f0e",
+          "size": 1361
+        },
+        {
+          "rfilename": "config_sentence_transformers.json",
+          "blobId": "76aef3ade63553ebb698fe3c2a3264040ed093f8",
+          "size": 215
+        },
+        {
+          "rfilename": "generation_config.json",
+          "blobId": "53dd1d8266314a874923ffe515e09386e140c99c",
+          "size": 151
+        },
+        {
+          "rfilename": "merges.txt",
+          "blobId": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7",
+          "size": 1671853
+        },
+        {
+          "rfilename": "model.safetensors",
+          "blobId": "c0c03a8aaf73da8d44e0e1e7139bc4826442b7be",
+          "size": 1191588280,
+          "lfs": {
+            "sha256": "87eeccce924e3354c435d12c25cb3e700405c5c6165cee645bcdc67cd39311f3",
+            "size": 1191588280,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "modules.json",
+          "blobId": "952a9b81c0bfd99800fabf352f69c7ccd46c5e43",
+          "size": 349
+        },
+        {
+          "rfilename": "special_tokens_map.json",
+          "blobId": "ac23c0aaa2434523c494330aeb79c58395378103",
+          "size": 613
+        },
+        {
+          "rfilename": "tokenizer.json",
+          "blobId": "18a4abbf4a408dc534006a455544dcc195f356d2",
+          "size": 11423705,
+          "lfs": {
+            "sha256": "def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a",
+            "size": 11423705,
+            "pointerSize": 133
+          }
+        },
+        {
+          "rfilename": "tokenizer_config.json",
+          "blobId": "ddaf69808214a44fdd26d3785b66c1367c78277a",
+          "size": 5404
+        },
+        {
+          "rfilename": "vocab.json",
+          "blobId": "4783fe10ac3adce15ac8f358ef5462739852c569",
+          "size": 2776833
+        }
+      ],
+      "config": {
+        "architectures": [
+          "Qwen3ForCausalLM"
+        ],
+        "model_type": "qwen3",
+        "tokenizer_config": {
+          "bos_token": null,
+          "eos_token": "<|im_end|>",
+          "unk_token": null,
+          "pad_token": "<|endoftext|>"
+        }
+      },
+      "cardData": {
+        "license": "apache-2.0",
+        "tags": [
+          "medical",
+          "code",
+          "math",
+          "reasoning",
+          "general"
+        ],
+        "datasets": [
+          "Raderspace/MATH_qCoT_LLMquery_questionasquery_lexicalquery",
+          "reasonir/reasonir-data",
+          "truehealth/medqa",
+          "AQ-MedAI/PRGB-ZH"
+        ],
+        "metrics": [
+          "accuracy"
+        ],
+        "pipeline_tag": "text-ranking",
+        "language": [
+          "zh",
+          "en"
+        ],
+        "library_name": "transformers",
+        "base_model": [
+          "Qwen/Qwen3-Embedding-0.6B"
+        ]
+      }
+    },
+    "diver_17": {
+      "repo": "AQ-MedAI/Diver-Retriever-1.7B",
+      "revision": "6b3242ce3928c447b66525b4f2240b6df375321b",
+      "files": [
+        {
+          "rfilename": ".gitattributes",
+          "blobId": "55793ce26015d123f881ef3a88456159bea90f35",
+          "size": 1693
+        },
+        {
+          "rfilename": "1_Pooling/config.json",
+          "blobId": "81de5602eacbce382009c5af7a23085871801d8f",
+          "size": 313
+        },
+        {
+          "rfilename": "README.md",
+          "blobId": "be758ef88fc2abbba7311bb5996f6967b6a8efed",
+          "size": 24684
+        },
+        {
+          "rfilename": "added_tokens.json",
+          "blobId": "b54f9135e44c1e81047e8d05cb027af8bc039eed",
+          "size": 707
+        },
+        {
+          "rfilename": "chat_template.jinja",
+          "blobId": "01be9b307daa2d425f7c168c9fb145a286e0afb4",
+          "size": 4168
+        },
+        {
+          "rfilename": "config.json",
+          "blobId": "ce59158345f956ae7c4f968e581f9ab3dfd6e36f",
+          "size": 1361
+        },
+        {
+          "rfilename": "config_sentence_transformers.json",
+          "blobId": "76aef3ade63553ebb698fe3c2a3264040ed093f8",
+          "size": 215
+        },
+        {
+          "rfilename": "diver_retriever_framework_1.png",
+          "blobId": "80e85f359795c82456aa39fccb9bc158cbf9c382",
+          "size": 483384,
+          "lfs": {
+            "sha256": "bb86317d79737bb9d53df762a12769f37e256740078d2bea39fcbabea607cfd1",
+            "size": 483384,
+            "pointerSize": 131
+          }
+        },
+        {
+          "rfilename": "generation_config.json",
+          "blobId": "9c4194d3f70e324fde6fe07eaf4009c45eaf9bfe",
+          "size": 188
+        },
+        {
+          "rfilename": "merges.txt",
+          "blobId": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7",
+          "size": 1671853
+        },
+        {
+          "rfilename": "model.safetensors",
+          "blobId": "ede4fb68020b3dee66fd176229e713dcc6f23c62",
+          "size": 3441185608,
+          "lfs": {
+            "sha256": "436565a15f7f490bd4d3c38a9b31c4f3970667564e1c8bd6d61c474e720f91a7",
+            "size": 3441185608,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "modules.json",
+          "blobId": "952a9b81c0bfd99800fabf352f69c7ccd46c5e43",
+          "size": 349
+        },
+        {
+          "rfilename": "pic/rag_wechat.JPG",
+          "blobId": "03f8816f12332657759959cb86ba7937fcdaef83",
+          "size": 123292,
+          "lfs": {
+            "sha256": "a86efa330424461e75a3a7fdba4aa16eb76f2e87569600aebc49af17afb1e086",
+            "size": 123292,
+            "pointerSize": 131
+          }
+        },
+        {
+          "rfilename": "special_tokens_map.json",
+          "blobId": "ac23c0aaa2434523c494330aeb79c58395378103",
+          "size": 613
+        },
+        {
+          "rfilename": "tokenizer.json",
+          "blobId": "cd71f61a15a522601badb3dc960d800d9cb3766c",
+          "size": 11422654,
+          "lfs": {
+            "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+            "size": 11422654,
+            "pointerSize": 133
+          }
+        },
+        {
+          "rfilename": "tokenizer_config.json",
+          "blobId": "ddaf69808214a44fdd26d3785b66c1367c78277a",
+          "size": 5404
+        },
+        {
+          "rfilename": "vocab.json",
+          "blobId": "4783fe10ac3adce15ac8f358ef5462739852c569",
+          "size": 2776833
+        }
+      ],
+      "config": {
+        "architectures": [
+          "Qwen3ForCausalLM"
+        ],
+        "model_type": "qwen3",
+        "tokenizer_config": {
+          "bos_token": null,
+          "eos_token": "<|im_end|>",
+          "unk_token": null,
+          "pad_token": "<|endoftext|>"
+        },
+        "chat_template_jinja": "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0].role == 'system' %}\n        {{- messages[0].content + '\\n\\n' }}\n    {%- endif %}\n    {{- \"# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<tools>\" }}\n    {%- for tool in tools %}\n        {{- \"\\n\" }}\n        {{- tool | tojson }}\n    {%- endfor %}\n    {{- \"\\n</tools>\\n\\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\\n<tool_call>\\n{\\\"name\\\": <function-name>, \\\"arguments\\\": <args-json-object>}\\n</tool_call><|im_end|>\\n\" }}\n{%- else %}\n    {%- if messages[0].role == 'system' %}\n        {{- '<|im_start|>system\\n' + messages[0].content + '<|im_end|>\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- set ns = namespace(multi_step_tool=true, last_query_index=messages|length - 1) %}\n{%- for message in messages[::-1] %}\n    {%- set index = (messages|length - 1) - loop.index0 %}\n    {%- if ns.multi_step_tool and message.role == \"user\" and message.content is string and not(message.content.startswith('<tool_response>') and message.content.endswith('</tool_response>')) %}\n        {%- set ns.multi_step_tool = false %}\n        {%- set ns.last_query_index = index %}\n    {%- endif %}\n{%- endfor %}\n{%- for message in messages %}\n    {%- if message.content is string %}\n        {%- set content = message.content %}\n    {%- else %}\n        {%- set content = '' %}\n    {%- endif %}\n    {%- if (message.role == \"user\") or (message.role == \"system\" and not loop.first) %}\n        {{- '<|im_start|>' + message.role + '\\n' + content + '<|im_end|>' + '\\n' }}\n    {%- elif message.role == \"assistant\" %}\n        {%- set reasoning_content = '' %}\n        {%- if message.reasoning_content is string %}\n            {%- set reasoning_content = message.reasoning_content %}\n        {%- else %}\n            {%- if '</think>' in content %}\n                {%- set reasoning_content = content.split('</think>')[0].rstrip('\\n').split('<think>')[-1].lstrip('\\n') %}\n                {%- set content = content.split('</think>')[-1].lstrip('\\n') %}\n            {%- endif %}\n        {%- endif %}\n        {%- if loop.index0 > ns.last_query_index %}\n            {%- if loop.last or (not loop.last and reasoning_content) %}\n                {{- '<|im_start|>' + message.role + '\\n<think>\\n' + reasoning_content.strip('\\n') + '\\n</think>\\n\\n' + content.lstrip('\\n') }}\n            {%- else %}\n                {{- '<|im_start|>' + message.role + '\\n' + content }}\n            {%- endif %}\n        {%- else %}\n            {{- '<|im_start|>' + message.role + '\\n' + content }}\n        {%- endif %}\n        {%- if message.tool_calls %}\n            {%- for tool_call in message.tool_calls %}\n                {%- if (loop.first and content) or (not loop.first) %}\n                    {{- '\\n' }}\n                {%- endif %}\n                {%- if tool_call.function %}\n                    {%- set tool_call = tool_call.function %}\n                {%- endif %}\n                {{- '<tool_call>\\n{\"name\": \"' }}\n                {{- tool_call.name }}\n                {{- '\", \"arguments\": ' }}\n                {%- if tool_call.arguments is string %}\n                    {{- tool_call.arguments }}\n                {%- else %}\n                    {{- tool_call.arguments | tojson }}\n                {%- endif %}\n                {{- '}\\n</tool_call>' }}\n            {%- endfor %}\n        {%- endif %}\n        {{- '<|im_end|>\\n' }}\n    {%- elif message.role == \"tool\" %}\n        {%- if loop.first or (messages[loop.index0 - 1].role != \"tool\") %}\n            {{- '<|im_start|>user' }}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- content }}\n        {{- '\\n</tool_response>' }}\n        {%- if loop.last or (messages[loop.index0 + 1].role != \"tool\") %}\n            {{- '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\\n' }}\n    {%- if enable_thinking is defined and enable_thinking is false %}\n        {{- '<think>\\n\\n</think>\\n\\n' }}\n    {%- endif %}\n{%- endif %}"
+      },
+      "cardData": {
+        "license": "apache-2.0",
+        "tags": [
+          "medical",
+          "code",
+          "math",
+          "reasoning",
+          "general"
+        ],
+        "datasets": [
+          "Raderspace/MATH_qCoT_LLMquery_questionasquery_lexicalquery",
+          "reasonir/reasonir-data",
+          "truehealth/medqa",
+          "AQ-MedAI/PRGB-ZH"
+        ],
+        "metrics": [
+          "accuracy",
+          "recall"
+        ],
+        "pipeline_tag": "text-ranking",
+        "language": [
+          "zh",
+          "en"
+        ],
+        "library_name": "transformers",
+        "base_model": [
+          "Qwen/Qwen3-1.7B-Base"
+        ]
+      }
+    },
+    "diver_4": {
+      "repo": "AQ-MedAI/Diver-Retriever-4B",
+      "revision": "ff7f8bc8d1827734dcf2bbfab99f065be618069a",
+      "files": [
+        {
+          "rfilename": ".gitattributes",
+          "blobId": "b60b74038636d09ba8bbd5f2e924218c0bc51247",
+          "size": 1693
+        },
+        {
+          "rfilename": "1_Pooling/config.json",
+          "blobId": "81de5602eacbce382009c5af7a23085871801d8f",
+          "size": 313
+        },
+        {
+          "rfilename": "README.md",
+          "blobId": "2b155651b16452dc0d9e3d561c4d436c5585c5b3",
+          "size": 24659
+        },
+        {
+          "rfilename": "added_tokens.json",
+          "blobId": "482ced4679301bf287ebb310bdd1790eb4514232",
+          "size": 605
+        },
+        {
+          "rfilename": "config.json",
+          "blobId": "df713887664704732101ae8903b015a7fc889f0c",
+          "size": 1569
+        },
+        {
+          "rfilename": "config_sentence_transformers.json",
+          "blobId": "76aef3ade63553ebb698fe3c2a3264040ed093f8",
+          "size": 215
+        },
+        {
+          "rfilename": "diver_retriever_framework_1.png",
+          "blobId": "80e85f359795c82456aa39fccb9bc158cbf9c382",
+          "size": 483384,
+          "lfs": {
+            "sha256": "bb86317d79737bb9d53df762a12769f37e256740078d2bea39fcbabea607cfd1",
+            "size": 483384,
+            "pointerSize": 131
+          }
+        },
+        {
+          "rfilename": "generation_config.json",
+          "blobId": "4346b25c344b378ac78ccf093ac57c93150ccab1",
+          "size": 139
+        },
+        {
+          "rfilename": "merges.txt",
+          "blobId": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7",
+          "size": 1671853
+        },
+        {
+          "rfilename": "model-00001-of-00002.safetensors",
+          "blobId": "3996c395ba608546763e631b28b9e48fb5c600ba",
+          "size": 4965827840,
+          "lfs": {
+            "sha256": "18cead8f7579bc70cde9ff4b886c744b4aca49607c8c7f5754e5c5ed5763fbf4",
+            "size": 4965827840,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00002-of-00002.safetensors",
+          "blobId": "d268b7787faaae425cf1cefea2cb5ffe5a7af199",
+          "size": 3077766632,
+          "lfs": {
+            "sha256": "b0cfb726be007df6ba0aaf6c2b1ca7e7cb83d317cbf962e20012472697b9b70e",
+            "size": 3077766632,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model.safetensors.index.json",
+          "blobId": "bfe57cd6e46a13832f2a92c073b2bbe41beef610",
+          "size": 32819
+        },
+        {
+          "rfilename": "modules.json",
+          "blobId": "952a9b81c0bfd99800fabf352f69c7ccd46c5e43",
+          "size": 349
+        },
+        {
+          "rfilename": "pic/rag_wechat.JPG",
+          "blobId": "03f8816f12332657759959cb86ba7937fcdaef83",
+          "size": 123292,
+          "lfs": {
+            "sha256": "a86efa330424461e75a3a7fdba4aa16eb76f2e87569600aebc49af17afb1e086",
+            "size": 123292,
+            "pointerSize": 131
+          }
+        },
+        {
+          "rfilename": "special_tokens_map.json",
+          "blobId": "ac23c0aaa2434523c494330aeb79c58395378103",
+          "size": 613
+        },
+        {
+          "rfilename": "tokenizer.json",
+          "blobId": "51ebb3ba93988c73bbd83a3c163a14343fbc5b06",
+          "size": 11421896,
+          "lfs": {
+            "sha256": "9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa",
+            "size": 11421896,
+            "pointerSize": 133
+          }
+        },
+        {
+          "rfilename": "tokenizer_config.json",
+          "blobId": "eaed590d62aaf0ba31e284b66ddcb18222f066c2",
+          "size": 4686
+        },
+        {
+          "rfilename": "vocab.json",
+          "blobId": "4783fe10ac3adce15ac8f358ef5462739852c569",
+          "size": 2776833
+        }
+      ],
+      "config": {
+        "architectures": [
+          "Qwen3ForCausalLM"
+        ],
+        "model_type": "qwen3",
+        "tokenizer_config": {
+          "bos_token": null,
+          "eos_token": "<|im_end|>",
+          "unk_token": null,
+          "pad_token": "<|endoftext|>"
+        }
+      },
+      "cardData": {
+        "license": "apache-2.0",
+        "tags": [
+          "medical",
+          "code",
+          "math",
+          "reasoning",
+          "general"
+        ],
+        "datasets": [
+          "Raderspace/MATH_qCoT_LLMquery_questionasquery_lexicalquery",
+          "reasonir/reasonir-data",
+          "truehealth/medqa",
+          "AQ-MedAI/PRGB-ZH"
+        ],
+        "metrics": [
+          "accuracy",
+          "recall"
+        ],
+        "base_model": [
+          "Qwen/Qwen3-Embedding-4B"
+        ],
+        "pipeline_tag": "text-ranking",
+        "language": [
+          "zh",
+          "en"
+        ],
+        "library_name": "transformers"
+      }
+    },
+    "diver_4_1020": {
+      "repo": "AQ-MedAI/Diver-Retriever-4B-1020",
+      "revision": "3984377d297f4c3bcf5d625ea7b48feea7f58c57",
+      "files": [
+        {
+          "rfilename": ".gitattributes",
+          "blobId": "8e6eb5d4870326fc23535abd1069a69f8c82f83d",
+          "size": 1625
+        },
+        {
+          "rfilename": "1_Pooling/config.json",
+          "blobId": "81de5602eacbce382009c5af7a23085871801d8f",
+          "size": 313
+        },
+        {
+          "rfilename": "README.md",
+          "blobId": "24426955445e8d734983ac483ce5e7e626324a2c",
+          "size": 24958
+        },
+        {
+          "rfilename": "added_tokens.json",
+          "blobId": "482ced4679301bf287ebb310bdd1790eb4514232",
+          "size": 605
+        },
+        {
+          "rfilename": "chat_template.jinja",
+          "blobId": "28028c056af412405debd878cdda0171e35fa5d1",
+          "size": 2427
+        },
+        {
+          "rfilename": "config.json",
+          "blobId": "df713887664704732101ae8903b015a7fc889f0c",
+          "size": 1569
+        },
+        {
+          "rfilename": "config_sentence_transformers.json",
+          "blobId": "76aef3ade63553ebb698fe3c2a3264040ed093f8",
+          "size": 215
+        },
+        {
+          "rfilename": "generation_config.json",
+          "blobId": "4346b25c344b378ac78ccf093ac57c93150ccab1",
+          "size": 139
+        },
+        {
+          "rfilename": "merges.txt",
+          "blobId": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7",
+          "size": 1671853
+        },
+        {
+          "rfilename": "model-00001-of-00002.safetensors",
+          "blobId": "cb31819110b8847456b48709553b06d831c9f2df",
+          "size": 4965827840,
+          "lfs": {
+            "sha256": "a9965cc8caad604a0b7cde9da821648de9715a2bbbca7ee989e3069954f20369",
+            "size": 4965827840,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00002-of-00002.safetensors",
+          "blobId": "0007558bef359eb7a2de216603c3dd210dbfb3f2",
+          "size": 3077766632,
+          "lfs": {
+            "sha256": "752029b42d751c9dba6615f04abb68eb95e1a2024b549e29dec94ba286738ef4",
+            "size": 3077766632,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model.safetensors.index.json",
+          "blobId": "bfe57cd6e46a13832f2a92c073b2bbe41beef610",
+          "size": 32819
+        },
+        {
+          "rfilename": "modules.json",
+          "blobId": "952a9b81c0bfd99800fabf352f69c7ccd46c5e43",
+          "size": 349
+        },
+        {
+          "rfilename": "pic/rag_wechat.JPG",
+          "blobId": "03f8816f12332657759959cb86ba7937fcdaef83",
+          "size": 123292,
+          "lfs": {
+            "sha256": "a86efa330424461e75a3a7fdba4aa16eb76f2e87569600aebc49af17afb1e086",
+            "size": 123292,
+            "pointerSize": 131
+          }
+        },
+        {
+          "rfilename": "special_tokens_map.json",
+          "blobId": "ac23c0aaa2434523c494330aeb79c58395378103",
+          "size": 613
+        },
+        {
+          "rfilename": "tokenizer.json",
+          "blobId": "51ebb3ba93988c73bbd83a3c163a14343fbc5b06",
+          "size": 11421896,
+          "lfs": {
+            "sha256": "9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa",
+            "size": 11421896,
+            "pointerSize": 133
+          }
+        },
+        {
+          "rfilename": "tokenizer_config.json",
+          "blobId": "eaed590d62aaf0ba31e284b66ddcb18222f066c2",
+          "size": 4686
+        },
+        {
+          "rfilename": "vocab.json",
+          "blobId": "4783fe10ac3adce15ac8f358ef5462739852c569",
+          "size": 2776833
+        }
+      ],
+      "config": {
+        "architectures": [
+          "Qwen3ForCausalLM"
+        ],
+        "model_type": "qwen3",
+        "tokenizer_config": {
+          "bos_token": null,
+          "eos_token": "<|im_end|>",
+          "unk_token": null,
+          "pad_token": "<|endoftext|>"
+        },
+        "chat_template_jinja": "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0]['role'] == 'system' %}\n        {{- messages[0]['content'] }}\n    {%- else %}\n        {{- 'You are a helpful assistant.' }}\n    {%- endif %}\n    {{- \"\\n\\n# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<tools>\" }}\n    {%- for tool in tools %}\n        {{- \"\\n\" }}\n        {{- tool | tojson }}\n    {%- endfor %}\n    {{- \"\\n</tools>\\n\\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\\n<tool_call>\\n{\\\"name\\\": <function-name>, \\\"arguments\\\": <args-json-object>}\\n</tool_call><|im_end|>\\n\" }}\n{%- else %}\n    {%- if messages[0]['role'] == 'system' %}\n        {{- '<|im_start|>system\\n' + messages[0]['content'] + '<|im_end|>\\n' }}\n    {%- else %}\n        {{- '<|im_start|>system\\nYou are a helpful assistant.<|im_end|>\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- for message in messages %}\n    {%- if (message.role == \"user\") or (message.role == \"system\" and not loop.first) or (message.role == \"assistant\" and not message.tool_calls) %}\n        {{- '<|im_start|>' + message.role + '\\n' + message.content + '<|im_end|>' + '\\n' }}\n    {%- elif message.role == \"assistant\" %}\n        {{- '<|im_start|>' + message.role }}\n        {%- if message.content %}\n            {{- '\\n' + message.content }}\n        {%- endif %}\n        {%- for tool_call in message.tool_calls %}\n            {%- if tool_call.function is defined %}\n                {%- set tool_call = tool_call.function %}\n            {%- endif %}\n            {{- '\\n<tool_call>\\n{\"name\": \"' }}\n            {{- tool_call.name }}\n            {{- '\", \"arguments\": ' }}\n            {{- tool_call.arguments | tojson }}\n            {{- '}\\n</tool_call>' }}\n        {%- endfor %}\n        {{- '<|im_end|>\\n' }}\n    {%- elif message.role == \"tool\" %}\n        {%- if (loop.index0 == 0) or (messages[loop.index0 - 1].role != \"tool\") %}\n            {{- '<|im_start|>user' }}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- message.content }}\n        {{- '\\n</tool_response>' }}\n        {%- if loop.last or (messages[loop.index0 + 1].role != \"tool\") %}\n            {{- '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\\n' }}\n{%- endif %}\n"
+      },
+      "cardData": {
+        "license": "apache-2.0",
+        "tags": [
+          "medical",
+          "code",
+          "math",
+          "reasoning",
+          "general"
+        ],
+        "datasets": [
+          "Raderspace/MATH_qCoT_LLMquery_questionasquery_lexicalquery",
+          "reasonir/reasonir-data",
+          "truehealth/medqa",
+          "AQ-MedAI/PRGB-ZH"
+        ],
+        "metrics": [
+          "accuracy",
+          "recall"
+        ],
+        "base_model": [
+          "Qwen/Qwen3-Embedding-4B"
+        ],
+        "pipeline_tag": "text-ranking",
+        "language": [
+          "zh",
+          "en"
+        ],
+        "library_name": "transformers"
+      }
+    },
+    "bge_0928": {
+      "repo": "hanhainebula/reason-embed-qwen3-8b-0928",
+      "revision": "07a33998dc3439b7f12eb24ca465fc59c7a2d7d9",
+      "files": [
+        {
+          "rfilename": ".gitattributes",
+          "blobId": "7e902b6a375ac13c1be31c27deec1ce0c730b964",
+          "size": 1634
+        },
+        {
+          "rfilename": "1_Pooling/config.json",
+          "blobId": "c5dd8df913b71a207df20c856ba12cbf48e53013",
+          "size": 313
+        },
+        {
+          "rfilename": "README.md",
+          "blobId": "ced43a1b0156287c5bfebfd28e240b452770a5e7",
+          "size": 14874
+        },
+        {
+          "rfilename": "added_tokens.json",
+          "blobId": "b54f9135e44c1e81047e8d05cb027af8bc039eed",
+          "size": 707
+        },
+        {
+          "rfilename": "config.json",
+          "blobId": "f2fc513667d161698669fc7e0d78ff0dfe18dcaf",
+          "size": 723
+        },
+        {
+          "rfilename": "config_sentence_transformers.json",
+          "blobId": "e12af342ebc5e33ecbd7b67e31508e70b1e05495",
+          "size": 223
+        },
+        {
+          "rfilename": "evaluation_scripts/eval_bright_short.sh",
+          "blobId": "9106307b359d881dc1c2f90745d789a35fdbf4bb",
+          "size": 1575
+        },
+        {
+          "rfilename": "imgs/bright-performance.png",
+          "blobId": "00fed2250dfdb9dce13219edc53811a2893b531d",
+          "size": 311298,
+          "lfs": {
+            "sha256": "48f80f6dcb63430a705d12e43fb3d9515cc38281f8b62200d3694e7bccad5bc6",
+            "size": 311298,
+            "pointerSize": 131
+          }
+        },
+        {
+          "rfilename": "merges.txt",
+          "blobId": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7",
+          "size": 1671853
+        },
+        {
+          "rfilename": "model-00001-of-00007.safetensors",
+          "blobId": "08d7bd0c4a3dd104236cdab493115dec899d790e",
+          "size": 4972454136,
+          "lfs": {
+            "sha256": "a2073ed46a281353c6b257b7cd465583fec180d3ff231e2251fbaffc152f8b99",
+            "size": 4972454136,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00002-of-00007.safetensors",
+          "blobId": "a4ad00aa4832f71d3f379a05737bcec9873609b2",
+          "size": 4832048200,
+          "lfs": {
+            "sha256": "5c56d1828af6230a878ab059ad77087f3046f319fa3f9d035f9421f8552dd16c",
+            "size": 4832048200,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00003-of-00007.safetensors",
+          "blobId": "8f985779caa4a6a298ea50b281610f0354a22df8",
+          "size": 4832048248,
+          "lfs": {
+            "sha256": "4cd1fe0647319625c7f32ba30a6386f46476787d5013036a9fd2f372ad1be1d4",
+            "size": 4832048248,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00004-of-00007.safetensors",
+          "blobId": "baf8ade268a169d72cf61b14baa505d4e06f4bfe",
+          "size": 4999855080,
+          "lfs": {
+            "sha256": "569aeb8ae2c6b891654d575ba1796097dbdb4c953e2ad3d9e9f7a2e6fb883fef",
+            "size": 4999855080,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00005-of-00007.safetensors",
+          "blobId": "e912f5cb16350ef40e02e626815fc1baac0b9edf",
+          "size": 4832048272,
+          "lfs": {
+            "sha256": "e90804521784ba8c2439b92f94c85943f98c64de9d0edd36665277a76c23e6b7",
+            "size": 4832048272,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00006-of-00007.safetensors",
+          "blobId": "248cd61dcd8eeebf188c97b81a431b4d60c5b0b9",
+          "size": 4832048264,
+          "lfs": {
+            "sha256": "52cc47f0d5070b03b8ba3ecf64778749ccb936c092e4b317a0608110bf65529d",
+            "size": 4832048264,
+            "pointerSize": 135
+          }
+        },
+        {
+          "rfilename": "model-00007-of-00007.safetensors",
+          "blobId": "de87d5e9a2b96c9410eb25245025274639593f7f",
+          "size": 973163080,
+          "lfs": {
+            "sha256": "b3f0a491935dcc8cf3dbe573095859255e5797f679b3115ef24ef3d970e1765a",
+            "size": 973163080,
+            "pointerSize": 134
+          }
+        },
+        {
+          "rfilename": "model.safetensors.index.json",
+          "blobId": "279600b895b6d65c14e37d78e12e5ebd71047a1d",
+          "size": 30432
+        },
+        {
+          "rfilename": "modules.json",
+          "blobId": "5f2d43bcae5488464f536a3aba474e134eab4683",
+          "size": 269
+        },
+        {
+          "rfilename": "special_tokens_map.json",
+          "blobId": "ac23c0aaa2434523c494330aeb79c58395378103",
+          "size": 613
+        },
+        {
+          "rfilename": "tokenizer.json",
+          "blobId": "006e51384b88f687f19771c7968cda8a3a9f2e53",
+          "size": 11423803,
+          "lfs": {
+            "sha256": "4689bbafe5096d0a16cf2849ede8c67a98d4925bde8eba491f4a6839b1954fc6",
+            "size": 11423803,
+            "pointerSize": 133
+          }
+        },
+        {
+          "rfilename": "tokenizer_config.json",
+          "blobId": "96f1ced7c1048b7fe7884a3a0a5b826c967ef253",
+          "size": 9839
+        },
+        {
+          "rfilename": "vocab.json",
+          "blobId": "4783fe10ac3adce15ac8f358ef5462739852c569",
+          "size": 2776833
+        }
+      ],
+      "config": {
+        "architectures": [
+          "Qwen3Model"
+        ],
+        "model_type": "qwen3",
+        "tokenizer_config": {
+          "bos_token": null,
+          "eos_token": "<|im_end|>",
+          "unk_token": null,
+          "pad_token": "<|endoftext|>",
+          "chat_template": "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0].role == 'system' %}\n        {{- messages[0].content + '\\n\\n' }}\n    {%- endif %}\n    {{- \"# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<tools>\" }}\n    {%- for tool in tools %}\n        {{- \"\\n\" }}\n        {{- tool | tojson }}\n    {%- endfor %}\n    {{- \"\\n</tools>\\n\\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\\n<tool_call>\\n{\\\"name\\\": <function-name>, \\\"arguments\\\": <args-json-object>}\\n</tool_call><|im_end|>\\n\" }}\n{%- else %}\n    {%- if messages[0].role == 'system' %}\n        {{- '<|im_start|>system\\n' + messages[0].content + '<|im_end|>\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- set ns = namespace(multi_step_tool=true, last_query_index=messages|length - 1) %}\n{%- for message in messages[::-1] %}\n    {%- set index = (messages|length - 1) - loop.index0 %}\n    {%- if ns.multi_step_tool and message.role == \"user\" and not(message.content.startswith('<tool_response>') and message.content.endswith('</tool_response>')) %}\n        {%- set ns.multi_step_tool = false %}\n        {%- set ns.last_query_index = index %}\n    {%- endif %}\n{%- endfor %}\n{%- for message in messages %}\n    {%- if (message.role == \"user\") or (message.role == \"system\" and not loop.first) %}\n        {{- '<|im_start|>' + message.role + '\\n' + message.content + '<|im_end|>' + '\\n' }}\n    {%- elif message.role == \"assistant\" %}\n        {%- set content = message.content %}\n        {%- set reasoning_content = '' %}\n        {%- if message.reasoning_content is defined and message.reasoning_content is not none %}\n            {%- set reasoning_content = message.reasoning_content %}\n        {%- else %}\n            {%- if '</think>' in message.content %}\n                {%- set content = message.content.split('</think>')[-1].lstrip('\\n') %}\n                {%- set reasoning_content = message.content.split('</think>')[0].rstrip('\\n').split('<think>')[-1].lstrip('\\n') %}\n            {%- endif %}\n        {%- endif %}\n        {%- if loop.index0 > ns.last_query_index %}\n            {%- if loop.last or (not loop.last and reasoning_content) %}\n                {{- '<|im_start|>' + message.role + '\\n<think>\\n' + reasoning_content.strip('\\n') + '\\n</think>\\n\\n' + content.lstrip('\\n') }}\n            {%- else %}\n                {{- '<|im_start|>' + message.role + '\\n' + content }}\n            {%- endif %}\n        {%- else %}\n            {{- '<|im_start|>' + message.role + '\\n' + content }}\n        {%- endif %}\n        {%- if message.tool_calls %}\n            {%- for tool_call in message.tool_calls %}\n                {%- if (loop.first and content) or (not loop.first) %}\n                    {{- '\\n' }}\n                {%- endif %}\n                {%- if tool_call.function %}\n                    {%- set tool_call = tool_call.function %}\n                {%- endif %}\n                {{- '<tool_call>\\n{\"name\": \"' }}\n                {{- tool_call.name }}\n                {{- '\", \"arguments\": ' }}\n                {%- if tool_call.arguments is string %}\n                    {{- tool_call.arguments }}\n                {%- else %}\n                    {{- tool_call.arguments | tojson }}\n                {%- endif %}\n                {{- '}\\n</tool_call>' }}\n            {%- endfor %}\n        {%- endif %}\n        {{- '<|im_end|>\\n' }}\n    {%- elif message.role == \"tool\" %}\n        {%- if loop.first or (messages[loop.index0 - 1].role != \"tool\") %}\n            {{- '<|im_start|>user' }}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- message.content }}\n        {{- '\\n</tool_response>' }}\n        {%- if loop.last or (messages[loop.index0 + 1].role != \"tool\") %}\n            {{- '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\\n' }}\n    {%- if enable_thinking is defined and enable_thinking is false %}\n        {{- '<think>\\n\\n</think>\\n\\n' }}\n    {%- endif %}\n{%- endif %}"
+        }
+      },
+      "cardData": {
+        "tags": [
+          "feature-extraction",
+          "sentence-similarity",
+          "sentence-transformers",
+          "transformers"
+        ],
+        "license": "apache-2.0",
+        "base_model": "hanhainebula/qwen3-8b-ft-msmarco",
+        "datasets": [
+          "hanhainebula/reason-embed-data"
+        ]
+      }
+    }
+  },
+  "errors": {}
+}

@@ -1,0 +1,49 @@
+{
+  "schema": "retrieval-prior-input-v1",
+  "split": "fit",
+  "source": "first",
+  "model_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "model": {
+    "repo": "synthetic-demo-only",
+    "revision": "0000000000000000000000000000000000000000"
+  },
+  "length_definition": "untruncated-content-token-count-excluding-special-tokens",
+  "candidate_sha256": "17d61cbea6bd6079e25258b790e7809d57c67604b602b0a8f557040bcf47256a",
+  "labels_sha256": "4a097af3c46e2cec7595651352be7386b3df3542f613fa91a73d34a382409ef4",
+  "partitions": {
+    "fit": [
+      {
+        "domain": "biology",
+        "topic": "f_turn_1",
+        "conversation": "f"
+      }
+    ],
+    "valid": [
+      {
+        "domain": "biology",
+        "topic": "v_turn_1",
+        "conversation": "v"
+      }
+    ],
+    "dev": [
+      {
+        "domain": "biology",
+        "topic": "d_turn_1",
+        "conversation": "d"
+      }
+    ]
+  },
+  "domain_groups": {
+    "biology": 0,
+    "drones": 1,
+    "earth_science": 0,
+    "economics": 0,
+    "hardware": 1,
+    "law": 1,
+    "medicalsciences": 1,
+    "politics": 1,
+    "psychology": 0,
+    "robotics": 0,
+    "sustainable_living": 0
+  }
+}
