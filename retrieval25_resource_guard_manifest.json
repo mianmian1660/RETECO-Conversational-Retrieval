@@ -1,0 +1,11 @@
+{
+  "schema": "retrieval25-resource-guard-v1",
+  "separate_from_frozen_method_commit": "b117cb55c79e85cafaa74d07f526a485d8e16c79",
+  "files": {
+    "docs/retrieval25_resource_guard.md": "4e914066546fa3e04b3ff1435d12bf25b4c812cb2d63c3143f9f944f7a37f178",
+    "scripts/retrieval25_guard_job.sh": "eb1f975d9c18eba839ab1664a03ff7e4c3dc2a2d4dd91592c8bb44960b6307b7",
+    "src/pipeline/retrieval25_gpu_guard.py": "eecdd47671db618c2f27c6b04adf5461fbc904d82b04782c7571814ac44d0b3d",
+    "src/pipeline/retrieval25_guard_submit.py": "d6781fe1b93a52ea8ed739943774ba36bd22b545dcefd803a45a928b1fe5dcd6",
+    "tests/test_retrieval25_resource_guard.py": "f7242c87a41fae6a6c4c2d63de4ab77b52df0d1e49d09cb4334d54a82b8ec594"
+  }
+}

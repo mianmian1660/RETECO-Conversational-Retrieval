@@ -1,0 +1,82 @@
+{
+  "schema": "retrieval25-v1",
+  "dataset": {
+    "repo": "DataScience-UIBK/RETECO-SemEval2027",
+    "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17"
+  },
+  "models": {
+    "diver_06": {
+      "repo": "AQ-MedAI/Diver-Retriever-0.6B",
+      "revision": "9ce2a1e8acae4342c453e1a18b71d468c4c81e39"
+    },
+    "diver_17": {
+      "repo": "AQ-MedAI/Diver-Retriever-1.7B",
+      "revision": "6b3242ce3928c447b66525b4f2240b6df375321b"
+    },
+    "diver_4": {
+      "repo": "AQ-MedAI/Diver-Retriever-4B",
+      "revision": "ff7f8bc8d1827734dcf2bbfab99f065be618069a"
+    },
+    "diver_4_1020": {
+      "repo": "AQ-MedAI/Diver-Retriever-4B-1020",
+      "revision": "3984377d297f4c3bcf5d625ea7b48feea7f58c57"
+    },
+    "bge_0928": {
+      "repo": "hanhainebula/reason-embed-qwen3-8b-0928",
+      "revision": "07a33998dc3439b7f12eb24ca465fc59c7a2d7d9"
+    }
+  },
+  "methods": [
+    "first",
+    "maxp",
+    "calibrated",
+    "maxp_prior",
+    "calibrated_prior"
+  ],
+  "seed": 42,
+  "validation_fraction": 0.2,
+  "chunk_tokens": 512,
+  "chunk_overlap": 128,
+  "query_tokens": 2048,
+  "document_batch": 4,
+  "documents_per_shard": 128,
+  "score_block": 2048,
+  "bootstrap_repeats": 2000,
+  "calibration_alpha": 0.005,
+  "model_dtype": "bfloat16",
+  "stored_vector_dtype": "float16",
+  "score_dtype": "float32",
+  "encoding_spec": {
+    "query_prefix": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: ",
+    "history_separator": "\n\nConversation History:\n",
+    "padding": "left",
+    "pooling": "last-valid-token",
+    "normalization": "float32-L2",
+    "document_instruction": null,
+    "special_tokens_in_budget": true,
+    "special_token_application": "pinned-fast-tokenizer-single-sequence-postprocessor",
+    "query_tokens": 2048,
+    "chunk_tokens": 512,
+    "chunk_overlap": 128,
+    "inference": "bfloat16",
+    "storage": "float16",
+    "query_storage": "float32",
+    "score": "float32",
+    "tf32": false
+  },
+  "expected": {
+    "documents": 507141,
+    "fit_turns": 1685,
+    "valid_turns": 428,
+    "dev_turns": 858,
+    "fit_conversations": 393,
+    "valid_conversations": 103,
+    "dev_conversations": 211
+  },
+  "expected_split_sha256": "7b71dbc2ac077737a3f19d69f666327cd16476595cef30eebf43900dc4282e1d",
+  "global_freeze_before_dev": true,
+  "expected_positive_pairs": {
+    "valid": 784,
+    "dev": 1665
+  }
+}
