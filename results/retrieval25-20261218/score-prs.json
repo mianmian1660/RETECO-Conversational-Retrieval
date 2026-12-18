@@ -1,0 +1,255 @@
+{
+  "scope": "25 fixed conditions; central results are verified separately by Actions, no automatic merge",
+  "pull_requests": [
+    {
+      "experiment": "r25-diver-4-original-first",
+      "number": 25,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/25",
+      "head_sha": "8136d2413b5bd20331d41920ca9d1eadc43cf817",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-4-original-maxp",
+      "number": 26,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/26",
+      "head_sha": "46535737fbe2d6141ff2d1bc9770c07801443020",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-4-original-calibrated",
+      "number": 27,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/27",
+      "head_sha": "7c34a8f1045e32146354ba59117bd1cd917842e6",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-4-original-maxp-prior",
+      "number": 28,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/28",
+      "head_sha": "cd2e7d1118e87cd477112cbbe0c45960a66a0e83",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-4-original-calibrated-prior",
+      "number": 29,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/29",
+      "head_sha": "35a6bb005164aa66cdd4ebba58564d566b664842",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-4-1020-first",
+      "number": 30,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/30",
+      "head_sha": "bce14dcec1a42e37229db2edb9cb4c4eb1d054db",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-4-1020-maxp",
+      "number": 31,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/31",
+      "head_sha": "facd1b57ff03bc330b30741b118ead964f4b81f8",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-4-1020-calibrated",
+      "number": 32,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/32",
+      "head_sha": "e8ddf091b5970af019a3c73ef41d79ce91296a57",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-4-1020-maxp-prior",
+      "number": 33,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/33",
+      "head_sha": "4b1e7b947a899c8d77d5c15cfb56979356942435",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-4-1020-calibrated-prior",
+      "number": 34,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/34",
+      "head_sha": "1324047f88620b21bf136df631b399f16bbac58f",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-06-first",
+      "number": 35,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/35",
+      "head_sha": "03e2846e01186025afd43e74aff3b76b95a2fdb9",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-06-maxp",
+      "number": 36,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/36",
+      "head_sha": "2eec9fa2156c31d469b70de6c0640e09ddc8602a",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-06-calibrated",
+      "number": 37,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/37",
+      "head_sha": "e598836727f676f8cf765318bf7dd86003068454",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-06-maxp-prior",
+      "number": 38,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/38",
+      "head_sha": "ec50d8c9e7325178a90e00c896a294cd6ed477f6",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-06-calibrated-prior",
+      "number": 39,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/39",
+      "head_sha": "875487197525162c40f10035bbf04bde59de88b3",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-17-first",
+      "number": 40,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/40",
+      "head_sha": "fc6ffa8f4d56fdbb087cf4e55f8836c9c9f1c5fb",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-17-maxp",
+      "number": 41,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/41",
+      "head_sha": "9130869b9f2f772e4e832225a798101c42dd3963",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-17-calibrated",
+      "number": 42,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/42",
+      "head_sha": "38cb045ab0ba4f03f6ca63c4328deda866103eba",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-17-maxp-prior",
+      "number": 43,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/43",
+      "head_sha": "6b266a72994a57948afa98449466cc21d26eaacf",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-diver-17-calibrated-prior",
+      "number": 44,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/44",
+      "head_sha": "1301bb510f57770d3022fb4f1bdb8e6a654685e5",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-bge-0928-first",
+      "number": 45,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/45",
+      "head_sha": "7069dcc9365b7833b3acec7d0889d437c4d96de2",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-bge-0928-maxp",
+      "number": 46,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/46",
+      "head_sha": "57392157ec6c97809c17a3413a0f9f4386164c85",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-bge-0928-calibrated",
+      "number": 47,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/47",
+      "head_sha": "db73ac91c01a0c396e9040e02bb4e109929d23e1",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-bge-0928-maxp-prior",
+      "number": 48,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/48",
+      "head_sha": "566938b6f4ae6330f27a8236061bfe77e567a5b3",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    },
+    {
+      "experiment": "r25-bge-0928-calibrated-prior",
+      "number": 49,
+      "url": "https://github.com/mianmian1660/RETECO-Conversational-Retrieval/pull/49",
+      "head_sha": "b21d179a33e68683e6d7d83dda91f45791f8f17d",
+      "state": "open",
+      "author": "JasonKim808",
+      "only_one_manifest_verified": true,
+      "manifest_git_blob_verified": true
+    }
+  ]
+}
