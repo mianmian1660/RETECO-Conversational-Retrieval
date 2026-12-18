@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "jasonkim808",
+  "experiment": "r25-diver-4-original-maxp-prior",
+  "method": "DIVER 4B original + 全文最高块分+长度领域先验",
+  "hardware": "NVIDIA A100-PCIE-40GB BF16 single GPU",
+  "commit": "b117cb55c79e85cafaa74d07f526a485d8e16c79",
+  "seed": 42,
+  "config_sha256": "d5540514f62c80f1c32aea996b2296a53aac08156d4b99d0483b6463db8a1677",
+  "bundle_sha256": "00d3b1de4bf1ca1125ebe7912fdb39d8ed3f42665fa9d77b3f74816457bbb088"
+}
