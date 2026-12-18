@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "jasonkim808",
+  "experiment": "r25-diver-4-1020-first",
+  "method": "DIVER 4B-1020 + 首块",
+  "hardware": "NVIDIA A100-PCIE-40GB BF16 single GPU",
+  "commit": "b117cb55c79e85cafaa74d07f526a485d8e16c79",
+  "seed": 42,
+  "config_sha256": "2e9ecf093f02591f32258d4f6b904fbffd517e49a204b14959897df442a22da5",
+  "bundle_sha256": "12c25854919d991f6fbf177b1cf12a330453e18369264fb50bb21a4790792a3c"
+}
