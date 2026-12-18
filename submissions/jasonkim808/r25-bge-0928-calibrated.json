@@ -1,0 +1,12 @@
+{
+  "protocol": "reteco-2a-central-v2",
+  "revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "author": "jasonkim808",
+  "experiment": "r25-bge-0928-calibrated",
+  "method": "BGE-Reasoner-Embed-0928 + 全文最高块分+块数校准",
+  "hardware": "NVIDIA A100-PCIE-40GB BF16 single GPU",
+  "commit": "b117cb55c79e85cafaa74d07f526a485d8e16c79",
+  "seed": 42,
+  "config_sha256": "680ef944e27e5d938843b18521f2053c3594d6431985ea54762d5c04cacf50f9",
+  "bundle_sha256": "8184b63e115fcef75df889f94e534f94d27da3cfafdda2339c2c158d28f1fee6"
+}
