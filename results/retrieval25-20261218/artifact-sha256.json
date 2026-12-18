@@ -1,0 +1,27 @@
+[
+  {
+    "path": "RESULTS.csv",
+    "bytes": 12174,
+    "sha256": "3dd05d5d67f53022fa0ef263d6e07fce6d3c53aa5867daba23d761ea3cf3ffd3"
+  },
+  {
+    "path": "reports.zip",
+    "bytes": 552392,
+    "sha256": "52f5c71dd032793b4ae0f50ec8049390e54b441a325895054f9d0b144e86cf4a"
+  },
+  {
+    "path": "prior-stdlib.zip",
+    "bytes": 22594,
+    "sha256": "1a09c18ccde3b1de96238e9cf5b41b3eb42df062478e692c31e55a343a82c4a0"
+  },
+  {
+    "path": "submission-configs.zip",
+    "bytes": 37735,
+    "sha256": "231df90556fa706efc358d544909e77a191612507b1044930194e678c6a4faac"
+  },
+  {
+    "path": "priors_manifest.json",
+    "bytes": 1299,
+    "sha256": "ae8d1de831a35c68dcedcb0937992b1f0c96ea108f93dacb662aae8bb358a1ba"
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "model_id": "diver_06",
+    "path": "models/diver_06/prior.json",
+    "sha256_original": "3979b87c503df20b010b35c8b0ffa3669945b9923407eb164c09bdc1e04a2e40",
+    "sha256_public": "3979b87c503df20b010b35c8b0ffa3669945b9923407eb164c09bdc1e04a2e40"
+  },
+  {
+    "model_id": "diver_17",
+    "path": "models/diver_17/prior.json",
+    "sha256_original": "02960b27d56e1c724073f9405585bfbf8897f5c03359231fa789753cdd95c047",
+    "sha256_public": "02960b27d56e1c724073f9405585bfbf8897f5c03359231fa789753cdd95c047"
+  },
+  {
+    "model_id": "diver_4",
+    "path": "models/diver_4/prior.json",
+    "sha256_original": "f73a74cc0a68452c6f4931b6b593dd9d714357f9aeb771e58f1c22c3ba6be394",
+    "sha256_public": "f73a74cc0a68452c6f4931b6b593dd9d714357f9aeb771e58f1c22c3ba6be394"
+  },
+  {
+    "model_id": "diver_4_1020",
+    "path": "models/diver_4_1020/prior.json",
+    "sha256_original": "b2914301c9b674351acf7cb2194ee6d02bb3d2641d69a5c4c04c1bebdbd50b7a",
+    "sha256_public": "b2914301c9b674351acf7cb2194ee6d02bb3d2641d69a5c4c04c1bebdbd50b7a"
+  },
+  {
+    "model_id": "bge_0928",
+    "path": "models/bge_0928/prior.json",
+    "sha256_original": "7df2b1d24c865b31840e0dfa046f1bda7f71dd0a33562a97331c1d03fd39ba02",
+    "sha256_public": "7df2b1d24c865b31840e0dfa046f1bda7f71dd0a33562a97331c1d03fd39ba02"
+  }
+]
