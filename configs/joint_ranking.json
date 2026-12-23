@@ -1,0 +1,229 @@
+{
+  "schema": "joint-ranking-v1",
+  "name": "多源证据融合与历史感知重排",
+  "seed": 42,
+  "gpus": [2, 3],
+  "domains": [
+    "biology",
+    "drones",
+    "earth_science",
+    "economics",
+    "hardware",
+    "law",
+    "medicalsciences",
+    "politics",
+    "psychology",
+    "robotics",
+    "sustainable_living"
+  ],
+  "bright_domains": [
+    "biology",
+    "earth_science",
+    "economics",
+    "psychology",
+    "robotics",
+    "sustainable_living"
+  ],
+  "other_domains": [
+    "drones",
+    "hardware",
+    "law",
+    "medicalsciences",
+    "politics"
+  ],
+  "data_root": "~/datasets/reteco/track2_recor",
+  "data_revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "expected": {
+    "documents": 507141,
+    "train_conversations": 496,
+    "train_turns": 2113,
+    "dev_conversations": 211,
+    "dev_turns": 858
+  },
+  "candidate": {
+    "pool_size": 150,
+    "locked_bge": 100,
+    "hybrid_supplement": 50,
+    "depth": 300
+  },
+  "bge": {
+    "key": "bge_0928",
+    "repo": "hanhainebula/reason-embed-qwen3-8b-0928",
+    "revision": "07a33998dc3439b7f12eb24ca465fc59c7a2d7d9",
+    "dir": "~/models/reteco-joint/bge_0928",
+    "license": "apache-2.0",
+    "precision": "bfloat16",
+    "stored_vector_dtype": "float16",
+    "score_dtype": "float32",
+    "query_prefix": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: ",
+    "history_separator": "\n\nConversation History:\n",
+    "padding": "left",
+    "pooling": "last-valid-token",
+    "normalization": "float32-L2",
+    "document_instruction": null,
+    "special_tokens_in_budget": true,
+    "query_tokens": 2048,
+    "chunk_tokens": 512,
+    "chunk_overlap": 128,
+    "tf32": false,
+    "padding_side_encode": "left",
+    "trust_remote_code": false,
+    "local_files_only": true
+  },
+  "hybrid": {
+    "rrf_k": 60,
+    "depth": 300,
+    "weights_first_turn": {"b1": 1.0, "df": 1.5},
+    "weights_follow_up": {"b1": 0.8, "b0": 0.4, "bl": 0.4, "df": 1.5, "dc": 0.7},
+    "views": ["b1", "b0", "bl", "df", "dc"],
+    "lexical_index_root": "runs/method-sweep-20261202",
+    "supplement_order": ["hunter_rrf", "hunter_extended_views", "bge_101_plus"],
+    "loo_center_top_k": 5
+  },
+  "lighton": {
+    "key": "lighton-pw-4b",
+    "repo": "lightonai/LightOn-rerank-PW-4B",
+    "revision": "8f0e0c2d506734bf61ff67ab3c4553efebddba39",
+    "dir": "~/models/reteco-round3/lighton-pw-4b",
+    "license": "apache-2.0",
+    "precision": "bfloat16",
+    "template": "native",
+    "thinking": false,
+    "max_input_tokens": 4096,
+    "batch_size": 8,
+    "scoring": "fp32 logprob(Yes)-logprob(No) at answer boundary",
+    "native_prompt_version": "round3-pairwise-v1",
+    "allowed_reuse": "exact model+template+query/history+input text+protocol match only"
+  },
+  "prior": {
+    "length_bins": [128, 256, 512],
+    "rank_bands": [3, 10, 30, 100],
+    "parent_smoothing": 1.0,
+    "child_smoothing": 50.0,
+    "empty_bucket_value": 0.0,
+    "fit_scope": "fold-A labels only; leave-one-conversation-out for fold-A rows; full Train for Dev"
+  },
+  "train": {
+    "hidden_dim": 128,
+    "heads": 4,
+    "layers": 2,
+    "dropout": 0.15,
+    "optimizer": "AdamW",
+    "learning_rate": 0.0005,
+    "weight_decay": 0.01,
+    "batch_queries": 16,
+    "epochs": 20,
+    "eval_last_epoch": true,
+    "seed": 42,
+    "joint_seeds": [42, 43, 44],
+    "query_weighting": "ordinary sampling + inverse domain-turn-count weights",
+    "list_loss": "listwise_softmax_ce",
+    "ndcg_loss": "full_idcg_weighted_listwise_ce",
+    "pool_grad_policy": "H=0 rows have zero list loss and stay in evaluation denominator"
+  },
+  "dynamic_anchor": {
+    "sources": ["bm25_full", "bge_full", "hybrid_rrf", "lighton"],
+    "gate_hidden": 16,
+    "gate_activation": "softmax_masked_normalize",
+    "missing_source_policy": "mask then renormalize"
+  },
+  "history": {
+    "memory_top_k": 5,
+    "memory_turn_decay": 0.7,
+    "memory_rank_weight": "inverse_rank_normalized",
+    "memory_source": "previous turns unsupervised LightOn top5",
+    "answer_evidence": "parse prior answers from given history only",
+    "gate": "small sigmoid gate scales memory features only; current-question channel preserved",
+    "min_rare_idf_quantile": 0.5
+  },
+  "lgbm": {
+    "objective": "lambdarank",
+    "num_leaves": 31,
+    "learning_rate": 0.05,
+    "n_estimators": 200,
+    "truncation_level": 15,
+    "feature_fraction": 0.9,
+    "seeds": [42, 43, 44],
+    "early_stopping": false,
+    "group_size": 150
+  },
+  "gain_regressor": {
+    "hidden": [64, 32],
+    "output": "sigmoid",
+    "target": "y_i / D(R)",
+    "loss": "query_mean_squared_error",
+    "keep_zero_queries": true,
+    "seeds": [42, 43, 44],
+    "optimizer": "AdamW",
+    "learning_rate": 0.0005,
+    "weight_decay": 0.01,
+    "batch_queries": 16,
+    "epochs": 20
+  },
+  "fusion": {
+    "setrank_weight": 0.6,
+    "lgbm_weight": 0.4,
+    "max_swaps": 2,
+    "swap_discount_top_k": 10,
+    "swap_required_seed_agreement": 3,
+    "swap_require_positive_mean_gain": true,
+    "tie_break": ["fewer_swaps", "original_rank_order"]
+  },
+  "folds": {"n": 5, "seed": 42, "group_key": ["domain", "conversation"]},
+  "methods": [
+    {
+      "name": "多源混合检索",
+      "id": "hybrid_retrieval",
+      "seed": 42,
+      "modules": ["hybrid_base", "setrank", "fixed_bm25_anchor", "listwise_ce"]
+    },
+    {
+      "name": "全候选专业重排",
+      "id": "full_pool_rerank",
+      "seed": 42,
+      "modules": ["hybrid_base", "lighton", "setrank", "fixed_bm25_anchor", "listwise_ce"]
+    },
+    {
+      "name": "动态先验融合",
+      "id": "adaptive_prior",
+      "seed": 42,
+      "modules": ["hybrid_base", "lighton", "cond_length_prior", "dynamic_anchor", "setrank", "listwise_ce"]
+    },
+    {
+      "name": "历史证据感知重排",
+      "id": "history_evidence",
+      "seed": 42,
+      "modules": ["hybrid_base", "lighton", "cond_length_prior", "dynamic_anchor", "history_evidence", "setrank", "listwise_ce"]
+    },
+    {
+      "name": "nDCG 增益学习",
+      "id": "ndcg_gain",
+      "seed": 42,
+      "modules": ["hybrid_base", "lighton", "cond_length_prior", "dynamic_anchor", "history_evidence", "setrank", "idcg_weighted_ce"]
+    },
+    {
+      "name": "完整联合重排",
+      "id": "joint_rerank",
+      "seeds": [42, 43, 44],
+      "modules": ["hybrid_base", "lighton", "cond_length_prior", "dynamic_anchor", "history_evidence", "setrank_ensemble", "lgbm_lambdarank", "gain_regressor", "selective_swap"]
+    }
+  ],
+  "historical_references": [
+    {"name": "官方完整历史 BM25 原协议", "ndcg10": 0.437874, "recall100": 0.821712, "mrr100": 0.461958},
+    {"name": "Hunter 硬门控 MLP 中央复算", "ndcg10": 0.541122, "recall100": 0.821712, "mrr100": 0.564330},
+    {"name": "Jason BGE 全文 MaxP 加先验", "ndcg10": 0.617220, "recall100": 0.961654, "mrr100": 0.636834},
+    {"name": "本组 LightOn 逐篇重排加先验与原名次", "ndcg10": 0.625140, "recall100": 0.942831, "mrr100": 0.649516},
+    {"name": "Hunter 混合召回与异构列表融合", "ndcg10": 0.677768, "recall100": 0.903513, "mrr100": 0.696518}
+  ],
+  "local_only": true,
+  "forbidden": [
+    "dashscope",
+    "bailian",
+    "aliyun",
+    "commercial_api",
+    "online_embedding",
+    "online_rerank",
+    "remote_inference",
+    "cloud_cache"
+  ]
+}
