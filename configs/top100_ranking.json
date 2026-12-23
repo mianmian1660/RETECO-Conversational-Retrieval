@@ -1,0 +1,462 @@
+{
+  "schema": "top100-ranking-v1",
+  "name": "百篇候选重排十组实验",
+  "seed": 42,
+  "local_only": true,
+  "control": {
+    "id": "direct_fusion",
+    "name": "联合分直接排序，无交换",
+    "definition": "对旧 oof/joint_rerank（Train）或 predictions/joint_rerank（Dev）的 150 列 scores 做稳定降序，取前百；不得使用旧 order/TREC"
+  },
+  "source": {
+    "root": "runs/local-only-joint-ranking-20261221-2f5c3c2",
+    "frozen_git_sha": "b76144d75a26ff2ba84dad1cffe026777bb294f4",
+    "config_sha": "aef735ad1ef6662818ef796f6a78928aba82714e943b3b2c260cdc12ea18cbae",
+    "data_revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+    "historical_frozen_with_swap": {
+      "train_oof_ndcg10": 0.704352,
+      "public_dev_ndcg10": 0.682972
+    },
+    "direct_fusion_reference": {
+      "train_oof_ndcg10": 0.71436724,
+      "public_dev_ndcg10": 0.694134
+    },
+    "reproduction_tolerance": 1e-06
+  },
+  "domains": [
+    "biology",
+    "drones",
+    "earth_science",
+    "economics",
+    "hardware",
+    "law",
+    "medicalsciences",
+    "politics",
+    "psychology",
+    "robotics",
+    "sustainable_living"
+  ],
+  "bright_domains": [
+    "biology",
+    "earth_science",
+    "economics",
+    "psychology",
+    "robotics",
+    "sustainable_living"
+  ],
+  "other_domains": [
+    "drones",
+    "hardware",
+    "law",
+    "medicalsciences",
+    "politics"
+  ],
+  "data_root": "~/datasets/reteco/track2_recor",
+  "data_revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "expected": {
+    "documents": 507141,
+    "train_conversations": 496,
+    "train_turns": 2113,
+    "dev_conversations": 211,
+    "dev_turns": 858
+  },
+  "candidate": {
+    "pool_size": 150,
+    "locked_bge": 100,
+    "hybrid_supplement": 50,
+    "depth": 300
+  },
+  "bge": {
+    "key": "bge_0928",
+    "repo": "hanhainebula/reason-embed-qwen3-8b-0928",
+    "revision": "07a33998dc3439b7f12eb24ca465fc59c7a2d7d9",
+    "dir": "~/models/reteco-joint/bge_0928",
+    "license": "apache-2.0",
+    "precision": "bfloat16",
+    "stored_vector_dtype": "float16",
+    "score_dtype": "float32",
+    "query_prefix": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: ",
+    "history_separator": "\n\nConversation History:\n",
+    "padding": "left",
+    "pooling": "last-valid-token",
+    "normalization": "float32-L2",
+    "document_instruction": null,
+    "special_tokens_in_budget": true,
+    "query_tokens": 2048,
+    "chunk_tokens": 512,
+    "chunk_overlap": 128,
+    "tf32": false,
+    "padding_side_encode": "left",
+    "trust_remote_code": false,
+    "local_files_only": true
+  },
+  "hybrid": {
+    "rrf_k": 60,
+    "depth": 300,
+    "weights_first_turn": {"b1": 1.0, "df": 1.5},
+    "weights_follow_up": {"b1": 0.8, "b0": 0.4, "bl": 0.4, "df": 1.5, "dc": 0.7},
+    "views": ["b1", "b0", "bl", "df", "dc"],
+    "lexical_index_root": "runs/method-sweep-20261202",
+    "supplement_order": ["hunter_rrf", "hunter_extended_views", "bge_101_plus"],
+    "loo_center_top_k": 5
+  },
+  "lighton": {
+    "key": "lighton-pw-4b",
+    "repo": "lightonai/LightOn-rerank-PW-4B",
+    "revision": "8f0e0c2d506734bf61ff67ab3c4553efebddba39",
+    "dir": "~/models/reteco-round3/lighton-pw-4b",
+    "license": "apache-2.0",
+    "precision": "bfloat16",
+    "template": "native",
+    "thinking": false,
+    "max_input_tokens": 4096,
+    "batch_size": 8,
+    "scoring": "fp32 logprob(Yes)-logprob(No) at answer boundary",
+    "native_prompt_version": "round3-pairwise-v1",
+    "allowed_reuse": "exact model+template+query/history+input text+protocol match only"
+  },
+  "qwen": {
+    "key": "qwen3.5-4b",
+    "repo": "Qwen/Qwen3.5-4B",
+    "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    "dir": "~/models/reteco-round3/qwen3.5-4b",
+    "license": "apache-2.0",
+    "precision": "bfloat16",
+    "template": "native",
+    "thinking": false,
+    "max_input_tokens": 4096,
+    "batch_size": 8,
+    "native_prompt_version": "round3-pairwise-v1"
+  },
+  "prior": {
+    "length_bins": [128, 256, 512],
+    "rank_bands": [3, 10, 30, 100],
+    "parent_smoothing": 1.0,
+    "child_smoothing": 50.0,
+    "empty_bucket_value": 0.0,
+    "fit_scope": "fold-A labels only; leave-one-conversation-out for fold-A rows; full Train for Dev"
+  },
+  "dynamic_anchor": {
+    "sources": ["bm25_full", "bge_full", "hybrid_rrf", "lighton"],
+    "gate_hidden": 16,
+    "gate_activation": "softmax_masked_normalize",
+    "missing_source_policy": "mask then renormalize"
+  },
+  "history": {
+    "memory_top_k": 5,
+    "memory_turn_decay": 0.7,
+    "memory_rank_weight": "inverse_rank_normalized",
+    "memory_source": "previous turns unsupervised LightOn top5",
+    "answer_evidence": "parse prior answers from given history only",
+    "gate": "small sigmoid gate scales memory features only; current-question channel preserved",
+    "min_rare_idf_quantile": 0.5
+  },
+  "train": {
+    "hidden_dim": 128,
+    "heads": 4,
+    "layers": 2,
+    "dropout": 0.15,
+    "optimizer": "AdamW",
+    "learning_rate": 0.0005,
+    "weight_decay": 0.01,
+    "batch_queries": 16,
+    "epochs": 20,
+    "eval_last_epoch": true,
+    "seed": 42,
+    "joint_seeds": [42, 43, 44],
+    "query_weighting": "ordinary sampling + inverse domain-turn-count weights",
+    "list_loss": "listwise_softmax_ce",
+    "ndcg_loss": "full_idcg_weighted_listwise_ce",
+    "pool_grad_policy": "H=0 rows have zero list loss and stay in evaluation denominator",
+    "feature_source_method": "ndcg_gain"
+  },
+  "lgbm": {
+    "objective": "lambdarank",
+    "num_leaves": 31,
+    "learning_rate": 0.05,
+    "n_estimators": 200,
+    "truncation_level": 15,
+    "feature_fraction": 0.9,
+    "seeds": [42, 43, 44],
+    "early_stopping": false,
+    "group_size": 150
+  },
+  "gain_regressor": {
+    "hidden": [64, 32],
+    "output": "sigmoid",
+    "target": "y_i / D(R)",
+    "loss": "query_mean_squared_error",
+    "keep_zero_queries": true,
+    "seeds": [42, 43, 44],
+    "optimizer": "AdamW",
+    "learning_rate": 0.0005,
+    "weight_decay": 0.01,
+    "batch_queries": 16,
+    "epochs": 20
+  },
+  "fusion": {
+    "setrank_weight": 0.6,
+    "lgbm_weight": 0.4,
+    "max_swaps": 0,
+    "swap_discount_top_k": 10,
+    "swap_required_seed_agreement": 3,
+    "swap_require_positive_mean_gain": true,
+    "tie_break": ["fewer_swaps", "original_rank_order"],
+    "note": "所有新方法禁用旧交换；仅复用 fuse_components 的 0.6/0.4 融合定义"
+  },
+  "folds": {"n": 5, "seed": 42, "group_key": ["domain", "conversation"]},
+  "baseline_depth": 100,
+  "movable_depths": {
+    "direct_fusion": 100,
+    "discount_pair": 100,
+    "first_hit": 100,
+    "query_only": 30,
+    "current_chunk": 30,
+    "author_prompt": 30,
+    "qwen_check": 30,
+    "evidence_mean": 30,
+    "hard_negative": 100,
+    "hard_negative_head": 30,
+    "joint_evidence": 100
+  },
+  "scores": {
+    "z_eps": 1e-06,
+    "clip": [-2.0, 2.0],
+    "text_top30_weight": 0.25,
+    "adapter_full_weight": 0.25,
+    "adapter_head_weight": 0.25,
+    "joint": {
+      "discount_correction_weight": 0.5,
+      "adapter_weight": 0.20,
+      "evidence_weight": 0.15
+    },
+    "tie_break": "基线原次序打破同分",
+    "degenerate_policy": "任一新分数标准差低于 1e-6 时对应修正为零并计数；基线退化则该轮沿用原序"
+  },
+  "loss": {
+    "base_weight": 0.7,
+    "aux_weight": 0.3,
+    "seeds": [42, 43, 44],
+    "discount_top_k": 10,
+    "modes": {
+      "discount_pair": "0.7*L0 + 0.3*pairwise_discount",
+      "first_hit": "0.7*L0 + 0.3*(logsumexp_all - logsumexp_pos)"
+    },
+    "note": "L0 为原 IDCG 加权列表损失；域权重在两项合并后只应用一次"
+  },
+  "views": {
+    "ids": ["query_only", "current_chunk", "author_prompt", "qwen_check"],
+    "definitions": {
+      "query_only": {"model": "lighton", "history": "empty", "chunk": "full_best_chunk", "template": "native"},
+      "current_chunk": {"model": "lighton", "history": "given", "chunk": "current_best_chunk", "template": "native"},
+      "author_prompt": {"model": "lighton", "history": "given", "chunk": "full_best_chunk", "template": "author"},
+      "qwen_check": {"model": "qwen", "history": "given", "chunk": "full_best_chunk", "template": "native"}
+    },
+    "depth": 30,
+    "thinking": false,
+    "max_input_tokens": 4096,
+    "batch_size": 8,
+    "allow_truncation": false
+  },
+  "adapter": {
+    "base_model": "lighton-pw-4b",
+    "precision": "bfloat16",
+    "max_input_tokens": 4096,
+    "thinking": false,
+    "template": "native",
+    "deps_dir": ".deps-top100",
+    "peft_version": "0.21.3",
+    "lora": {
+      "r": 8,
+      "alpha": 16,
+      "dropout": 0.05,
+      "target_modules": ["up_proj", "down_proj"],
+      "exclude_visual": true
+    },
+    "optimizer": {
+      "name": "AdamW",
+      "learning_rate": 5e-05,
+      "warmup_fraction": 0.05,
+      "weight_decay": 0.01,
+      "grad_clip_norm": 1.0
+    },
+    "seed": 42,
+    "epochs": 1,
+    "queries_per_update": 16,
+    "group_size": 4,
+    "negatives_per_group": 3,
+    "max_groups_per_turn": 2,
+    "explicit_negative_weight": 1.0,
+    "weak_negative_weight": 0.5,
+    "gradient_checkpointing": true,
+    "use_cache": false,
+    "inference_depth": 100,
+    "expected_inputs": {
+      "oof_train_groups_max": 67616,
+      "oof_train_inference_pairs": 211300,
+      "full_train_groups_max": 16904,
+      "dev_inference_pairs": 85800
+    },
+    "require_frozen_for_dev": true
+  },
+  "methods": [
+    {
+      "id": "discount_pair",
+      "name": "折扣加权成对排序",
+      "change": "在原 SetRank 损失中加入按交换影响加权的成对损失",
+      "movable_depth": 100,
+      "depends_on": ["source_lgbm_replay", "new_setrank_discount_pair"],
+      "new_forward_pairs": 0,
+      "tie_order": 0
+    },
+    {
+      "id": "first_hit",
+      "name": "首位优先排序",
+      "change": "在原损失中加入首位命中损失",
+      "movable_depth": 100,
+      "depends_on": ["source_lgbm_replay", "new_setrank_first_hit"],
+      "new_forward_pairs": 0,
+      "tie_order": 1
+    },
+    {
+      "id": "query_only",
+      "name": "当前问题独立判断",
+      "change": "保持片段，去掉给定历史后用冻结 LightOn 评分",
+      "movable_depth": 30,
+      "depends_on": ["views:query_only"],
+      "new_forward_pairs": 63390,
+      "tie_order": 2
+    },
+    {
+      "id": "current_chunk",
+      "name": "当前问题定位片段",
+      "change": "保留历史，只更换 BGE 选中的片段",
+      "movable_depth": 30,
+      "depends_on": ["views:current_chunk"],
+      "new_forward_pairs": 63390,
+      "tie_order": 3
+    },
+    {
+      "id": "author_prompt",
+      "name": "专用提示重判",
+      "change": "保持模型与片段，改用原仓库 author 模板",
+      "movable_depth": 30,
+      "depends_on": ["views:author_prompt"],
+      "new_forward_pairs": 63390,
+      "tie_order": 4
+    },
+    {
+      "id": "qwen_check",
+      "name": "通用模型复核",
+      "change": "保持原 native 任务与片段，改用本地 Qwen3.5-4B",
+      "movable_depth": 30,
+      "depends_on": ["views:qwen_check"],
+      "new_forward_pairs": 63390,
+      "tie_order": 5
+    },
+    {
+      "id": "evidence_mean",
+      "name": "多视角证据融合",
+      "change": "固定等权合并四种文本判断",
+      "movable_depth": 30,
+      "depends_on": ["views:query_only", "views:current_chunk", "views:author_prompt", "views:qwen_check"],
+      "new_forward_pairs": 253560,
+      "tie_order": 6
+    },
+    {
+      "id": "hard_negative",
+      "name": "难负例微调",
+      "change": "LightOn-PW-4B LoRA，正例对三种难负例",
+      "movable_depth": 100,
+      "depends_on": ["adapter_5fold"],
+      "new_forward_pairs": 211300,
+      "tie_order": 7
+    },
+    {
+      "id": "hard_negative_head",
+      "name": "难负例微调仅重排头部",
+      "change": "复用完全相同的适配器打分，只允许头部互换",
+      "movable_depth": 30,
+      "depends_on": ["adapter_5fold"],
+      "new_forward_pairs": 211300,
+      "tie_order": 8
+    },
+    {
+      "id": "joint_evidence",
+      "name": "联合证据重排",
+      "change": "同时加入折扣加权排序、微调和多视角分数",
+      "movable_depth": 100,
+      "depends_on": ["source_lgbm_replay", "new_setrank_discount_pair", "adapter_5fold", "views:query_only", "views:current_chunk", "views:author_prompt", "views:qwen_check"],
+      "new_forward_pairs": 464860,
+      "tie_order": 9
+    }
+  ],
+  "selection": {
+    "min_gain_ndcg10": 0.003,
+    "min_macro_diff": 0.003,
+    "min_positive_folds": 3,
+    "tie_epsilon": 0.001,
+    "tie_tolerance": 0.001,
+    "n_folds": 5,
+    "primary_metric": "ndcg10",
+    "rule": "相对 direct_fusion 宏平均差 >= 0.003 且至少 3/5 折为正才合格；以最高 OOF 为基准，与最高分差距 <=0.001 的合格方法中优先新增模型前向次数更少者，再按实测总推理耗时，最后按表格顺序",
+    "tie_break": ["fewer_new_forward_pairs", "measured_total_inference_seconds", "table_order"],
+    "dev_policy": "只评无交换对照与唯一入选方案；未入选则不评 Dev；不根据 Dev 换方法、调权或追加实验"
+  },
+  "statistics": {
+    "bootstrap_repeats": 10000,
+    "permutation_repeats": 10000,
+    "seed": 42,
+    "alpha": 0.05,
+    "holm_pair_count": 10,
+    "bootstrap_unit": "domain 内整段对话有放回重采样，保留对话全部轮",
+    "permutation_unit": "domain 内整段对话成组交换方法归属",
+    "p_value_correction": "加一修正，双侧，按十项 Holm 校正；未完成项按 p=1 占位"
+  },
+  "budget": {
+    "hours": 24,
+    "reserve_audit_hours": 2,
+    "note": "首次 preflight 记录 UTC 开始与绝对截止时间；恢复不重新计时；达到截止保存进度停止"
+  },
+  "isolation": {
+    "folds_group_key": ["domain", "conversation"],
+    "forbid_global_oof_mining": true,
+    "negatives_source": "A 内标注 + 冻结无监督 LightOn/BGE 分数与排名",
+    "train_label_paths": ["labels/train"],
+    "forbidden_paths_for_train_predict": [
+      "labels/dev",
+      "audit",
+      "reports",
+      "predictions/sealed.json",
+      "commercial_cache",
+      "predictions"
+    ],
+    "dev_labels_open_when": "仅 predictions/sealed.json 封存校验通过后，独立评测进程才允许读取",
+    "input_whitelist": [
+      "shared/train",
+      "shared/dev",
+      "folds/folds.json",
+      "labels/train",
+      "models/oof",
+      "models/freeze",
+      "indexes/bge",
+      "docs:documents.jsonl",
+      "queries:benchmark_*.json (current query and official given history only)"
+    ]
+  },
+  "forbidden": [
+    "dashscope",
+    "bailian",
+    "aliyun",
+    "commercial_api",
+    "online_embedding",
+    "online_rerank",
+    "remote_inference",
+    "cloud_cache"
+  ],
+  "networks": {
+    "pip_mirror": "https://pypi.tuna.tsinghua.edu.cn/simple",
+    "hf_mirror": "https://hf-mirror.com",
+    "note": "服务器下载依赖或模型只允许镜像；本次依赖已预置且并行执行，不修改旧实验环境"
+  }
+}
