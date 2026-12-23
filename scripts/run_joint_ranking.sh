@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 多源证据融合与历史感知重排：统一本地入口（shell 包装）。
 #
-# 用法（仓库根目录，任何目录调用均可）：
+# 用法（仓库根目录，请在仓库根目录调用）：
 #   bash scripts/run_joint_ranking.sh --root runs/local-only-joint-ranking-<日期>-<提交> \
 #        --stage all --resume
 #   STAGE=preflight bash scripts/run_joint_ranking.sh
@@ -12,7 +12,7 @@
 # 是否一次性：否；可断点续跑（只跳过依赖哈希与行数均校验通过的任务）。
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+[[ -f src/pipeline/joint_ranking.py ]] || { echo "请在仓库根目录运行" >&2; exit 1; }
 
 PY="${PYTHON:-.venv-round3/bin/python}"
 if [[ ! -x "$PY" ]]; then

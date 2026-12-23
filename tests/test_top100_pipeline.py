@@ -14,6 +14,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -29,6 +30,35 @@ class TestTop100Pipeline(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_busy_allocated_gpu_never_borrows_another_card(self):
+        cards = [dict(index=i, uuid=str(i), memory_used_mib=0, utilization_gpu='0')
+                 for i in range(4)]
+        with patch.object(P, 'gpu_snapshot', return_value={'gpus': cards}):
+            self.assertEqual(P._select_gpus({'gpus': [2, 3]})[0], [2, 3])
+            cards[3]['memory_used_mib'] = 22000
+            with self.assertRaises(RuntimeError):
+                P._select_gpus({'gpus': [2, 3]})
+
+    def test_dev_access_audit_distinguishes_shared_paths_and_missing_logs(self):
+        audit = self.root / 'audit/input_access'
+        audit.mkdir(parents=True)
+        def verify():
+            return P._whitelist_audit_input(self.root, {'domains': ['x', 'y']}, 'query_only')
+        for domain in ('x', 'y'):
+            prefix = P.task_key('dev-view', 'query_only', domain)
+            atomic_json(audit / (prefix + '.summary.json'),
+                        {'returncode': 0, 'opened_unique': 1, 'forbidden_count': 0})
+            log = audit / (prefix + '.jsonl')
+            log.write_text(json.dumps({'path': '/shared/model'}))
+            if domain == 'x':
+                self.assertEqual(verify()['status'], 'unverified')
+        self.assertEqual(verify()['opened_unique_total'], 1)
+        self.assertEqual(verify()['opened_per_task_sum'], 2)
+        log.write_text('invalid')
+        self.assertEqual(verify()['status'], 'unverified')
+        log.unlink()
+        self.assertEqual(verify()['status'], 'unverified')
 
     def test_deadline_not_reset_and_reserve(self):
         P._ensure_dirs(self.root)
@@ -90,7 +120,7 @@ class TestTop100Pipeline(unittest.TestCase):
             f"open({str(allowed)!r}).read()\nprint('ok')\n", encoding='utf-8')
         bad_script = Path(self.tmp.name) / 'bad.py'
         bad_script.write_text(
-            f"open({str(secret)!r}).read()\n", encoding='utf-8')
+            f"print(open({str(secret)!r}).read())\n", encoding='utf-8')
         config = P.DEFAULT_CONFIG
         base = [sys.executable, str(Path(__file__).resolve().parents[1] /
                                     'src/pipeline/top100_ranking.py'),
@@ -111,6 +141,7 @@ class TestTop100Pipeline(unittest.TestCase):
                             cwd=str(Path(__file__).resolve().parents[1]),
                             capture_output=True, text=True)
         self.assertEqual(r2.returncode, 2)
+        self.assertNotIn("secret", r2.stdout)
         self.assertTrue(log2.with_suffix('.summary.json').is_file())
         self.assertGreater(
             read_json(log2.with_suffix('.summary.json'))['forbidden_count'], 0)

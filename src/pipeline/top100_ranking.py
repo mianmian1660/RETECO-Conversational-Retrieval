@@ -320,26 +320,19 @@ def _select_gpus(cfg: dict, require_free: bool = True) -> tuple[list[int], list[
     if not gpus:
         if require_free:
             raise RuntimeError('nvidia-smi 未返回 GPU 信息，无法分配两张卡')
-        return [0, 1], [], snap
+        return [], [], snap
     free = [g for g in gpus
             if int(g.get('memory_used_mib', 10**9)) < 2000
             and str(g.get('utilization_gpu', '100')).strip() not in ('100',)]
-    # 优先使用配置中预留卡号（若空闲），否则在空闲卡中按卡号选择两张。
-    preferred = [int(x) for x in cfg.get('gpus', [2, 3])]
-    chosen: list[dict] = []
-    for idx in preferred:
-        match = [g for g in free if int(g['index']) == idx and g not in chosen]
-        if match:
-            chosen.append(match[0])
-    for g in sorted(free, key=lambda x: int(x['index'])):
-        if len(chosen) >= 2:
-            break
-        if g not in chosen:
-            chosen.append(g)
+    # 空闲不代表获准使用。两张分配卡必须都可用。
+    allocated = {int(x) for x in cfg.get('gpus', [2, 3])}
+    if len(allocated) != 2:
+        raise ValueError('配置必须明确指定两张不同的项目 GPU')
+    chosen = [g for g in free if int(g['index']) in allocated]
     if len(chosen) < 2:
         busy = [f"{g['index']}:{g.get('memory_used_mib')}MiB/{g.get('utilization_gpu')}%"
                 for g in gpus]
-        raise RuntimeError(f'未找到两张空闲 4090；当前 GPU: {busy}')
+        raise RuntimeError(f'分配卡 {sorted(allocated)} 未全部空闲；当前 GPU: {busy}')
     chosen = sorted(chosen, key=lambda x: int(x['index']))[:2]
     return [int(g['index']) for g in chosen], [str(g['uuid']) for g in chosen], snap
 
@@ -617,7 +610,7 @@ def _guarded_exec(args: argparse.Namespace) -> int:
         for pat in forbid:
             if pat and pat in ap:
                 forbidden_hits.append({'path': ap, 'pattern': pat})
-                break
+                raise PermissionError(f'禁止访问: {ap}')
 
     target_path = Path(target).expanduser().resolve()
     if not target_path.is_file():
@@ -3688,9 +3681,23 @@ def _whitelist_audit_input(root: Path, cfg: dict, selected: str | None) -> dict:
     if not dev_summaries:
         return {'status': 'unverified',
                 'detail': '未找到 Dev 预测进程访问摘要', 'forbidden_count': 0, 'tasks': 0}
+    expected = set()
+    for domain in cfg['domains']:
+        for view in VIEW_METHOD_MAP.get(selected, ()):
+            expected.add(task_key('dev-view', view, domain))
+        if selected in ADAPTER_METHODS:
+            expected.add(task_key('dev-adapter', domain))
+        if selected in LOSS_METHODS or selected == 'joint_evidence':
+            loss = 'discount_pair' if selected == 'joint_evidence' else selected
+            expected.add(task_key('dev-loss', loss, domain))
+    actual = {sp.name.removesuffix('.summary.json') for sp in dev_summaries}
+    if expected != actual:
+        return {'status': 'unverified',
+                'detail': f'任务清单不符，缺失 {sorted(expected-actual)}，多余 {sorted(actual-expected)}'}
     tasks = []
     total_forbidden = 0
     opened_total = 0
+    unique_paths = set()
     label_hits = []
     for sp in dev_summaries:
         try:
@@ -3707,30 +3714,30 @@ def _whitelist_audit_input(root: Path, cfg: dict, selected: str | None) -> dict:
             'returncode': rec.get('returncode'),
         })
         log_path = sp.with_name(sp.name.replace('.summary.json', '.jsonl'))
-        if log_path.is_file():
-            for line in log_path.read_text(encoding='utf-8').splitlines():
-                if not line.strip():
-                    continue
-                try:
-                    p = str(json.loads(line).get('path', ''))
-                except Exception:  # noqa: BLE001
-                    continue
-                if 'labels/dev' in p or 'qrels_dev' in p:
-                    label_hits.append(p)
+        if not log_path.is_file() or rec.get('returncode') != 0:
+            return {'status': 'unverified', 'detail': f'{sp.name} 缺少日志或任务未成功'}
+        try:
+            paths = {json.loads(line)['path'] for line in
+                     log_path.read_text(encoding='utf-8').splitlines() if line.strip()}
+            if (not paths or len(paths) != rec.get('opened_unique')
+                    or any(not isinstance(p, str) or not p for p in paths)):
+                raise ValueError('路径为空或与摘要数量不符')
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            return {'status': 'unverified', 'detail': f'{log_path.name}: {exc}'}
+        unique_paths.update(paths)
+        label_hits.extend(p for p in paths if any(pat in p for pat in DEV_PREDICT_FORBID))
     if label_hits or total_forbidden > 0:
         return {'status': 'failed',
                 'detail': (f'{len(tasks)} 个 Dev 预测任务，禁止命中 {total_forbidden}，'
-                           f'Dev 标签命中 {len(label_hits)}: {sorted(set(label_hits))[:5]}'),
+                           f'禁止路径命中 {len(label_hits)}: {sorted(set(label_hits))[:5]}'),
                 'forbidden_count': total_forbidden, 'tasks': tasks}
     return {
         'status': 'verified',
-        'detail': (f'{len(tasks)} 个 Dev 预测/评分任务 audit hook 记录 {opened_total} 个唯一读入路径，'
-                   f'禁止路径命中 0；未读取 labels/dev、qrels_dev、旧 audit/reports/逐轮指标；'
-                   f'白名单: shared/dev、indexes/bge、docs/queries、冻结模型、source predictions/joint_rerank、'
-                   f'views/、adapter_t/、cache/dev_loss_fused/'),
-        'forbidden_count': 0,
-        'tasks': tasks,
-        'opened_unique_total': opened_total,
+        'detail': (f'{len(tasks)} 个任务的访问记录共 {opened_total} 条，跨任务去重后 '
+                   f'{len(unique_paths)} 个路径，未命中禁止项。此检查仅覆盖已记录的访问。'),
+        'forbidden_count': 0, 'tasks': tasks,
+        'opened_unique_total': len(unique_paths),
+        'opened_per_task_sum': opened_total,
     }
 
 

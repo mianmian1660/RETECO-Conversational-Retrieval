@@ -3839,7 +3839,7 @@ def _render_markdown(report: dict, cfg: dict) -> str:
     L.append(f"\n**取消交换增益（单独列示）：** Train OOF {_fmt_signed(g['train_oof'])}，公开 Dev {_fmt_signed(g['dev'])}。{g['note']}\n")
 
     L.append('## 2. 十组 Train OOF 主表（对照 + 十组 + 历史冻结）\n')
-    L.append('| 方法（键） | 状态 | 完成折数 | 样本数 | OOF nDCG@10 | 相对对照(百分点) | 逐折方向 | 95% CI | Holm p | 前向次数 | 耗时(s) | 显存(MB) | 缓存命中 | 失败率 |')
+    L.append('| 方法（键） | 状态 | 完成折数 | 样本数 | OOF nDCG@10 | 相对对照(百分点) | 逐折方向 | 95% CI | Holm p | 大模型新增评分对数 | 大模型评分任务累计秒数 | 显存(MB) | 缓存命中 | 失败率 |')
     L.append('|---|---|---:|---:|---:|---:|---|---|---:|---:|---:|---:|---:|---:|')
     for row in report['oof_table']:
         if row['block'] == '历史冻结':
@@ -3860,7 +3860,7 @@ def _render_markdown(report: dict, cfg: dict) -> str:
             f"{cost.get('forward_pairs') if cost.get('forward_pairs') is not None else '—'} | "
             f"{_fmt(cost.get('inference_seconds'), 1)} | {_fmt(cost.get('peak_memory_mb'), 1)} | "
             f"{_fmt_rate(cost.get('cache_hit_rate'))} | {_fmt_rate(cost.get('failure_rate'))} |")
-    L.append('\n说明：未完成/失败方法不补估计值，Holm p 按 p=1 占位并计入检验数；成本优先调用方/账本实际值，缺失以 — 表示。\n')
+    L.append('\n说明：未完成/失败方法不补估计值，Holm p 按 p=1 占位并计入检验数；评分时间不含训练、轻量排序和融合，并行任务累计时间不同于墙钟耗时。成本优先调用方/账本实际值，缺失以 — 表示。\n')
 
     L.append('## 3. 选择记录（固定规则，禁止 Dev 反向选择）\n')
     if not sel or sel.get('present') is False:
@@ -3883,7 +3883,7 @@ def _render_markdown(report: dict, cfg: dict) -> str:
             'notes': sel.get('notes'),
         }, ensure_ascii=False, indent=2))
         L.append('```\n')
-        L.append('| 方法 | 完整 | 相对对照宏差 | 逐折差 | 正折数/总折数 | 门槛通过 | 前向次数 | 耗时(s) | 不合格原因 |')
+        L.append('| 方法 | 完整 | 相对对照宏差 | 逐折差 | 正折数/总折数 | 门槛通过 | 大模型新增评分对数 | 大模型评分任务累计秒数 | 不合格原因 |')
         L.append('|---|---|---:|---|---:|---|---:|---:|---|')
         for m in METHOD_IDS:
             info = (sel.get('methods') or {}).get(m, {})

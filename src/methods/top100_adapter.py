@@ -912,7 +912,7 @@ def build_fold_samples(source_root: Path | str, cfg: Mapping[str, Any], fold: in
     """构建折内训练 A 的样本组（物理分离 A/B）。
 
     fold 为留出折编号时，A = folds != fold；fold=None 表示全 Train（全量重拟合）。
-    只读取 A 的 queries/candidates/features_lighton/labels 与官方 qrels；
+    加载全域 Train 数组，仅对 A 构造训练样本；
     对话分组来自 folds.json，断言 A/B 对话交集为 0；不含 B 标签/特征行。
     """
     source_root = Path(source_root)
@@ -1139,7 +1139,8 @@ def build_fold_samples(source_root: Path | str, cfg: Mapping[str, Any], fold: in
         'isolation': {
             'a_b_conversation_intersection': int(sum(isolation_intersections.values())),
             'per_domain_intersection': isolation_intersections,
-            'b_labels_read': False,
+            'train_label_load_scope': 'full_domain',
+            'b_labels_used_for_training': False,
             'o2_used_for_mining': False,
         },
         'template': acfg['template'],
