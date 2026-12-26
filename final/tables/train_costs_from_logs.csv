@@ -1,0 +1,12 @@
+stage,status,device,rows_or_tasks,new_forward_pairs,tokens,wall_seconds,cumulative_gpu_or_task_seconds,peak_gpu_gb
+P0 56 cached rows,complete,cpu,56,0,,,,
+N-random (5-fold adapter train+score),complete,cuda,5,211300,126323050,19811.0,33173.887664318085,22.519547392
+"M ranker refits (6 conditions, 5 folds each)",complete,cpu,30,0,,1654.0,48161.67077255249,
+P-dense/P-rrf CPU prep (prepare/bge/features/labels),complete_partial_P3,cpu,2 pools x 4 stages x 11 domains,0,,,5377.80626639683,
+R coverage diagnostics (5 conditions),complete,cpu,5 conditions x 11 domains,,,,,
+Independent evaluation / report / replay audit,complete,cpu,,0,,,,
+bench (9-condition repeated timing),cancelled_by_plan,cuda/cpu,,,,,,
+H-lora-last,complete,cuda,11,109514,102784950,,,12.5916288
+H-lora-none,complete,cuda,11,157797,83065450,,,12.131158528
+H-plain-last,complete,cuda,11,109514,102784950,,,13.298176
+H-plain-none,complete,cuda,11,157797,83065450,,,12.714358784

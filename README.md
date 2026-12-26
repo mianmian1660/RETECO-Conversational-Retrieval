@@ -2,6 +2,28 @@
 
 [官方任务](https://datascienceuibk.github.io/RETECO/task.html) · [数据集](https://huggingface.co/datasets/DataScience-UIBK/RETECO-SemEval2027) · [团队排行榜](https://mianmian1660.github.io/RETECO-Conversational-Retrieval/) · [队员同步与提交](#team)
 
+## 最终方案与结题协作
+
+**最终方案选用联合证据重排（`joint_evidence`，消融编号 `A111`）。** 给定当前问题和上文，系统从对应领域检索英文文档，返回有序文档列表。我们先用历史帮助找全候选，再用难负例训练重排器，区分“话题相关”和“能支持本轮回答”的文档。
+
+| 公开 Dev，11 域、858 轮 | nDCG@10 | Recall@100 | MRR@100 |
+|---|---:|---:|---:|
+| SetRank 与 LightGBM 直接融合 | 0.694134 | 0.977378 | 0.708548 |
+| **联合证据重排** | **0.716658** | **0.977378** | **0.732723** |
+
+每轮固定同一批 100 篇。按未舍入值计算，宏 nDCG@10 提高 **0.022523**，95% 配对区间 [0.013769, 0.031748]。另在 Train 五折折外对照中，相同训练预算下，难负例比随机负例提高 **0.018326**。公开 Dev 曾用于项目诊断，0.740535 是 Train 折外分数。
+
+| 想做什么 | 从这里开始 |
+|---|---|
+| 理解和讲解最终模型 | [流程图、公式与源码](docs/代码导读.md#final-method) · [预选配置](configs/top100_ranking.json) |
+| 写实验与分析 | [最终结果、课内及论文对照、消融](docs/十五方案实验结果.md#final-results) · [Dev 主表](final/tables/dev_main.csv) · [Train 对照表](final/tables/train_contrasts.csv) |
+| 分工写报告、做 PPT | [协作任务与五问答辩提纲](docs/项目资料.md#final-team) · [参考文献起始库](final/references.bib) |
+| 取图、改图、核对数据 | [10 张图的 PNG 和矢量 PDF](final/figures/) · [13 份汇总表](final/tables/) · [核对与重绘命令](docs/代码导读.md#final-check) |
+
+[![公开 Dev 固定候选比较与 11 域变化](final/figures/fig_dev_comparison.png)](final/figures/fig_dev_comparison.pdf)
+
+在仓库根目录运行 `python3 src/evaluation/final_materials.py` 即可离线核对汇总值。写报告和做图无需下载模型、原始对话或预测文件。写作分支的协作步骤见[分工说明](docs/项目资料.md#final-team)，下文第 4 节供新增检索实验使用。
+
 ## 1. 任务
 
 我们参加 SemEval-2027 RETECO 的 Track 2a。给定当前问题、此前的对话和对应领域的英文语料库，系统为**当前这一轮**找出支持回答的文档，按相关性从高到低返回文档 ID。无需生成回答。
