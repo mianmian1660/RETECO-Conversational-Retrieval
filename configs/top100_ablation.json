@@ -1,0 +1,2429 @@
+{
+  "schema": "top100-ablation-config-v1",
+  "name": "RETECO 2a 最佳方案消融实验",
+  "created": "2026-12-25",
+  "matrix_source": {
+    "path": "docs/最佳方案消融实验矩阵.json",
+    "sha256": "07fa7e2d0d03fa88388b87044e99a6fa6ddf191b266c50c6966e9e5d2a3c2e46"
+  },
+  "fixed_winner": "A111",
+  "winner_source_id": "joint_evidence",
+  "no_new_dev": true,
+  "source": {
+    "dataset_revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+    "S": {
+      "root": "runs/local-only-joint-ranking-20261221-2f5c3c2",
+      "freeze_git": "b76144d75a26ff2ba84dad1cffe026777bb294f4",
+      "config": "configs/joint_ranking.json",
+      "config_canonical_sha256": "aef735ad1ef6662818ef796f6a78928aba82714e943b3b2c260cdc12ea18cbae",
+      "folds_sha256": "d3f7d82517e38899da2fbe6fac68944eeb35c0858ee8ff06b8f2b15312816b8f"
+    },
+    "R": {
+      "root": "runs/local-only-top100-ranking-20261222-bc5d9a6",
+      "freeze_git": "4dc467454d0dc841d9ec874d7ba49910cf4198e7",
+      "config": "configs/top100_ranking.json",
+      "config_raw_sha256": "e309def71f668b81823ba955ef0588204c4138eb9569112c823be16b3dd7fc8e",
+      "config_canonical_sha256": "a703d1d15399e73ad8cda343ff3481aed23e68e19d22152f2328921092151103"
+    }
+  },
+  "design": {
+    "split": "train_oof",
+    "domains": 11,
+    "conversations": 496,
+    "turns": 2113,
+    "folds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "key": [
+      "split",
+      "domain",
+      "conversation",
+      "turn"
+    ],
+    "group_key": [
+      "domain",
+      "conversation"
+    ],
+    "pool_size": 150,
+    "depth": 100,
+    "ranker_seeds": [
+      42,
+      43,
+      44
+    ],
+    "expected_fixed100_recall": 0.9796266566037299,
+    "base": "direct_fusion",
+    "no_swaps": true
+  },
+  "defaults": {
+    "wD": 0.5,
+    "wT": 0.2,
+    "wE": 0.15,
+    "setrank_weight": 0.6,
+    "lgbm_weight": 0.4,
+    "ranker_seeds": [
+      42,
+      43,
+      44
+    ],
+    "auxiliary_loss": "discount_pair",
+    "adapter_seed": 42,
+    "negative_policy": "hard",
+    "adapter_pair_history": "full",
+    "adapter_support": 100,
+    "adapter_norm": 100,
+    "view_support": 30,
+    "view_norm": 30,
+    "views": [
+      "U",
+      "C",
+      "A",
+      "Q"
+    ],
+    "view_denominator": 4,
+    "clipT": 2,
+    "clipE": 2,
+    "residualT": true,
+    "residualE": true,
+    "movable_prefix": 100,
+    "rank_only": null,
+    "ranker_ablation": null,
+    "pool_source": "locked100_plus50",
+    "retrain_all_downstream": false,
+    "history": "full"
+  },
+  "view_key": {
+    "U": "query_only",
+    "C": "current_chunk",
+    "A": "author_prompt",
+    "Q": "qwen_check"
+  },
+  "negative_control_folds": [
+    {
+      "fold": 0,
+      "turns": 1669,
+      "valid": 1653,
+      "groups": 2382,
+      "negs": 7146,
+      "steps": 104,
+      "warmup": 5,
+      "order_hash_prefix": "9ff59a6a3569"
+    },
+    {
+      "fold": 1,
+      "turns": 1670,
+      "valid": 1650,
+      "groups": 2384,
+      "negs": 7152,
+      "steps": 104,
+      "warmup": 5,
+      "order_hash_prefix": "f6eb2f2267ad"
+    },
+    {
+      "fold": 2,
+      "turns": 1701,
+      "valid": 1687,
+      "groups": 2449,
+      "negs": 7347,
+      "steps": 106,
+      "warmup": 5,
+      "order_hash_prefix": "d878374548dc"
+    },
+    {
+      "fold": 3,
+      "turns": 1694,
+      "valid": 1674,
+      "groups": 2421,
+      "negs": 7263,
+      "steps": 105,
+      "warmup": 5,
+      "order_hash_prefix": "5f93821d5180"
+    },
+    {
+      "fold": 4,
+      "turns": 1718,
+      "valid": 1700,
+      "groups": 2420,
+      "negs": 7260,
+      "steps": 107,
+      "warmup": 5,
+      "order_hash_prefix": "1d75fe81236f"
+    }
+  ],
+  "statistics": {
+    "metric": "domain_macro_ndcg10",
+    "delta": "effect_left - effect_right",
+    "bootstrap": 10000,
+    "permutations": 10000,
+    "seed": 42,
+    "unit": "whole_conversation_within_domain",
+    "holm": "within each fixed ordered family. Unfinished tests get p=1 only for correction.",
+    "family_members_by_row": {
+      "legacy_removals": [
+        "A101",
+        "A110",
+        "A011"
+      ],
+      "planned_mechanisms": [
+        "N-random",
+        "M-block",
+        "H-delta-none",
+        "H-delta-last"
+      ],
+      "exploratory": [
+        "A000",
+        "A100",
+        "A010",
+        "A001",
+        "V-UCA",
+        "V-UCQ",
+        "V-UAQ",
+        "V-CAQ",
+        "V-U",
+        "V-C",
+        "V-A",
+        "V-Q",
+        "V-UC",
+        "V-UA",
+        "V-CA",
+        "V-UQ",
+        "V-CQ",
+        "V-AQ",
+        "VN-noU",
+        "VN-noC",
+        "VN-noA",
+        "VN-noQ",
+        "K-mask10",
+        "K-mask20",
+        "K-mask30",
+        "K-local10",
+        "K-local20",
+        "K-local30",
+        "K-local50",
+        "K-lock10",
+        "K-lock20",
+        "K-lock30",
+        "K-view10",
+        "K-view20",
+        "W-Dlow",
+        "W-Dhigh",
+        "W-Tlow",
+        "W-Thigh",
+        "W-Elow",
+        "W-Ehigh",
+        "W-freeT",
+        "W-absT",
+        "W-freeE",
+        "W-absE",
+        "G-set",
+        "G-tree",
+        "G-hit",
+        "G-seed42",
+        "G-seed43",
+        "G-seed44",
+        "H-plain-full",
+        "H-lora-full",
+        "H-plain-none",
+        "H-lora-none",
+        "H-plain-last",
+        "H-lora-last",
+        "N-band",
+        "N-tail",
+        "N-noL",
+        "N-noB",
+        "N-noM",
+        "N-light",
+        "N-bge",
+        "S-hard43",
+        "S-random43",
+        "S-hard44",
+        "S-random44",
+        "M-gate",
+        "M-memory",
+        "M-answer",
+        "M-prior",
+        "M-anchor",
+        "P-dense",
+        "P-rrf"
+      ]
+    }
+  },
+  "priority_order": [
+    "P0",
+    "P1",
+    "P2",
+    "P3"
+  ],
+  "counts": {
+    "ranking": 82,
+    "coverage_only": 5,
+    "by_priority": {
+      "P0": 56,
+      "P1": 9,
+      "P2": 15,
+      "P3": 2
+    },
+    "by_compute": {
+      "cached": 56,
+      "history_forward": 6,
+      "adapter_refit": 12,
+      "ranker_refit": 6,
+      "full_pipeline": 2
+    }
+  },
+  "ranking": [
+    {
+      "id": "A111",
+      "group": "A",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": null,
+      "change": "完整联合方案",
+      "override": {
+        "wD": 0.5,
+        "wT": 0.2,
+        "wE": 0.15
+      },
+      "comment": "重放原 joint_evidence",
+      "reference_ndcg10": 0.7405351590179499,
+      "reference_type": "sealed"
+    },
+    {
+      "id": "A000",
+      "group": "A",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "直接融合",
+      "override": {
+        "wD": 0,
+        "wT": 0,
+        "wE": 0
+      },
+      "comment": "重放原 direct_fusion",
+      "reference_ndcg10": 0.7143672411421328,
+      "reference_type": "sealed",
+      "effect_left": "A111",
+      "effect_right": "A000",
+      "family": "exploratory"
+    },
+    {
+      "id": "A101",
+      "group": "A",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去 T，保留 D、E",
+      "override": {
+        "wD": 0.5,
+        "wT": 0,
+        "wE": 0.15
+      },
+      "comment": "测微调分数整体贡献",
+      "reference_ndcg10": 0.7169563439046706,
+      "reference_type": "read_only_recalculation",
+      "effect_left": "A111",
+      "effect_right": "A101",
+      "family": "legacy_removals"
+    },
+    {
+      "id": "A110",
+      "group": "A",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去 E，保留 D、T",
+      "override": {
+        "wD": 0.5,
+        "wT": 0.2,
+        "wE": 0
+      },
+      "comment": "测四视角整体贡献",
+      "reference_ndcg10": 0.7387689528301532,
+      "reference_type": "read_only_recalculation",
+      "effect_left": "A111",
+      "effect_right": "A110",
+      "family": "legacy_removals"
+    },
+    {
+      "id": "A011",
+      "group": "A",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去 D，保留 T、E",
+      "override": {
+        "wD": 0,
+        "wT": 0.2,
+        "wE": 0.15
+      },
+      "comment": "测折扣分支整体贡献",
+      "reference_ndcg10": 0.7382829725313443,
+      "reference_type": "read_only_recalculation",
+      "effect_left": "A111",
+      "effect_right": "A011",
+      "family": "legacy_removals"
+    },
+    {
+      "id": "A100",
+      "group": "A",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A000",
+      "change": "仅加折扣修正",
+      "override": {
+        "wD": 0.5,
+        "wT": 0,
+        "wE": 0
+      },
+      "comment": "比较折扣分数与原分数各半",
+      "effect_left": "A100",
+      "effect_right": "A000",
+      "family": "exploratory"
+    },
+    {
+      "id": "A010",
+      "group": "A",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A000",
+      "change": "仅加微调修正",
+      "override": {
+        "wD": 0,
+        "wT": 0.2,
+        "wE": 0
+      },
+      "comment": "测微调单独加在基线上的效果",
+      "effect_left": "A010",
+      "effect_right": "A000",
+      "family": "exploratory"
+    },
+    {
+      "id": "A001",
+      "group": "A",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A000",
+      "change": "仅加视角修正",
+      "override": {
+        "wD": 0,
+        "wT": 0,
+        "wE": 0.15
+      },
+      "comment": "测四视角单独加在基线上的效果",
+      "effect_left": "A001",
+      "effect_right": "A000",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-UCA",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "保留 U、C、A",
+      "override": {
+        "views": [
+          "U",
+          "C",
+          "A"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "去 Q，其余各项权重不动",
+      "effect_left": "A111",
+      "effect_right": "V-UCA",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-UCQ",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "保留 U、C、Q",
+      "override": {
+        "views": [
+          "U",
+          "C",
+          "Q"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "去 A，其余各项权重不动",
+      "effect_left": "A111",
+      "effect_right": "V-UCQ",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-UAQ",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "保留 U、A、Q",
+      "override": {
+        "views": [
+          "U",
+          "A",
+          "Q"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "去 C，其余各项权重不动",
+      "effect_left": "A111",
+      "effect_right": "V-UAQ",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-CAQ",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "保留 C、A、Q",
+      "override": {
+        "views": [
+          "C",
+          "A",
+          "Q"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "去 U，其余各项权重不动",
+      "effect_left": "A111",
+      "effect_right": "V-CAQ",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-U",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A110",
+      "change": "保留 U",
+      "override": {
+        "views": [
+          "U"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "在 D、T 上只加此视角",
+      "effect_left": "V-U",
+      "effect_right": "A110",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-C",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A110",
+      "change": "保留 C",
+      "override": {
+        "views": [
+          "C"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "在 D、T 上只加此视角",
+      "effect_left": "V-C",
+      "effect_right": "A110",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-A",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A110",
+      "change": "保留 A",
+      "override": {
+        "views": [
+          "A"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "在 D、T 上只加此视角",
+      "effect_left": "V-A",
+      "effect_right": "A110",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-Q",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A110",
+      "change": "保留 Q",
+      "override": {
+        "views": [
+          "Q"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "在 D、T 上只加此视角",
+      "effect_left": "V-Q",
+      "effect_right": "A110",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-UC",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A110",
+      "change": "保留 U、C",
+      "override": {
+        "views": [
+          "U",
+          "C"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "在 D、T 上只加这两个视角",
+      "effect_left": "V-UC",
+      "effect_right": "A110",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-UA",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A110",
+      "change": "保留 U、A",
+      "override": {
+        "views": [
+          "U",
+          "A"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "在 D、T 上只加这两个视角",
+      "effect_left": "V-UA",
+      "effect_right": "A110",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-CA",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A110",
+      "change": "保留 C、A",
+      "override": {
+        "views": [
+          "C",
+          "A"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "在 D、T 上只加这两个视角",
+      "effect_left": "V-CA",
+      "effect_right": "A110",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-UQ",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A110",
+      "change": "保留 U、Q",
+      "override": {
+        "views": [
+          "U",
+          "Q"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "在 D、T 上只加这两个视角",
+      "effect_left": "V-UQ",
+      "effect_right": "A110",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-CQ",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A110",
+      "change": "保留 C、Q",
+      "override": {
+        "views": [
+          "C",
+          "Q"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "在 D、T 上只加这两个视角",
+      "effect_left": "V-CQ",
+      "effect_right": "A110",
+      "family": "exploratory"
+    },
+    {
+      "id": "V-AQ",
+      "group": "V",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A110",
+      "change": "保留 A、Q",
+      "override": {
+        "views": [
+          "A",
+          "Q"
+        ],
+        "view_denominator": 4
+      },
+      "comment": "在 D、T 上只加这两个视角",
+      "effect_left": "V-AQ",
+      "effect_right": "A110",
+      "family": "exploratory"
+    },
+    {
+      "id": "VN-noU",
+      "group": "VN",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去 U，余下三项重新均分",
+      "override": {
+        "views": [
+          "C",
+          "A",
+          "Q"
+        ],
+        "view_denominator": 3
+      },
+      "comment": "和 V-CAQ 区分删视角与缩小总权重",
+      "effect_left": "A111",
+      "effect_right": "VN-noU",
+      "family": "exploratory"
+    },
+    {
+      "id": "VN-noC",
+      "group": "VN",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去 C，余下三项重新均分",
+      "override": {
+        "views": [
+          "U",
+          "A",
+          "Q"
+        ],
+        "view_denominator": 3
+      },
+      "comment": "和 V-UAQ 区分删视角与缩小总权重",
+      "effect_left": "A111",
+      "effect_right": "VN-noC",
+      "family": "exploratory"
+    },
+    {
+      "id": "VN-noA",
+      "group": "VN",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去 A，余下三项重新均分",
+      "override": {
+        "views": [
+          "U",
+          "C",
+          "Q"
+        ],
+        "view_denominator": 3
+      },
+      "comment": "和 V-UCQ 区分删视角与缩小总权重",
+      "effect_left": "A111",
+      "effect_right": "VN-noA",
+      "family": "exploratory"
+    },
+    {
+      "id": "VN-noQ",
+      "group": "VN",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去 Q，余下三项重新均分",
+      "override": {
+        "views": [
+          "U",
+          "C",
+          "A"
+        ],
+        "view_denominator": 3
+      },
+      "comment": "和 V-UCA 区分删视角与缩小总权重",
+      "effect_left": "A111",
+      "effect_right": "VN-noQ",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-mask10",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "仅让前 10 篇有 T 修正",
+      "override": {
+        "adapter_support": 10
+      },
+      "comment": "T 仍用 100 篇做标准化",
+      "effect_left": "A111",
+      "effect_right": "K-mask10",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-mask20",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "仅让前 20 篇有 T 修正",
+      "override": {
+        "adapter_support": 20
+      },
+      "comment": "T 仍用 100 篇做标准化",
+      "effect_left": "A111",
+      "effect_right": "K-mask20",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-mask30",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "仅让前 30 篇有 T 修正",
+      "override": {
+        "adapter_support": 30
+      },
+      "comment": "T 仍用 100 篇做标准化",
+      "effect_left": "A111",
+      "effect_right": "K-mask30",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-local10",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "只读前 10 篇的 t、p 计算 T",
+      "override": {
+        "adapter_support": 10,
+        "adapter_norm": 10
+      },
+      "comment": "估算缩短微调打分深度的效果",
+      "effect_left": "A111",
+      "effect_right": "K-local10",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-local20",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "只读前 20 篇的 t、p 计算 T",
+      "override": {
+        "adapter_support": 20,
+        "adapter_norm": 20
+      },
+      "comment": "估算缩短微调打分深度的效果",
+      "effect_left": "A111",
+      "effect_right": "K-local20",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-local30",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "只读前 30 篇的 t、p 计算 T",
+      "override": {
+        "adapter_support": 30,
+        "adapter_norm": 30
+      },
+      "comment": "估算缩短微调打分深度的效果",
+      "effect_left": "A111",
+      "effect_right": "K-local30",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-local50",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "只读前 50 篇的 t、p 计算 T",
+      "override": {
+        "adapter_support": 50,
+        "adapter_norm": 50
+      },
+      "comment": "估算缩短微调打分深度的效果",
+      "effect_left": "A111",
+      "effect_right": "K-local50",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-lock10",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "仅在原前 10 篇内部按 J 排序",
+      "override": {
+        "movable_prefix": 10
+      },
+      "comment": "后段保持原序，所有分数照算",
+      "effect_left": "A111",
+      "effect_right": "K-lock10",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-lock20",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "仅在原前 20 篇内部按 J 排序",
+      "override": {
+        "movable_prefix": 20
+      },
+      "comment": "后段保持原序，所有分数照算",
+      "effect_left": "A111",
+      "effect_right": "K-lock20",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-lock30",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "仅在原前 30 篇内部按 J 排序",
+      "override": {
+        "movable_prefix": 30
+      },
+      "comment": "后段保持原序，所有分数照算",
+      "effect_left": "A111",
+      "effect_right": "K-lock30",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-view10",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "四视角各只读前 10 篇",
+      "override": {
+        "view_support": 10,
+        "view_norm": 10
+      },
+      "comment": "只减少视角打分深度",
+      "effect_left": "A111",
+      "effect_right": "K-view10",
+      "family": "exploratory"
+    },
+    {
+      "id": "K-view20",
+      "group": "K",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "四视角各只读前 20 篇",
+      "override": {
+        "view_support": 20,
+        "view_norm": 20
+      },
+      "comment": "只减少视角打分深度",
+      "effect_left": "A111",
+      "effect_right": "K-view20",
+      "family": "exploratory"
+    },
+    {
+      "id": "W-Dlow",
+      "group": "W",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "折扣修正系数改为 0.25",
+      "override": {
+        "wD": 0.25
+      },
+      "comment": "仅改变一个系数",
+      "effect_left": "A111",
+      "effect_right": "W-Dlow",
+      "family": "exploratory"
+    },
+    {
+      "id": "W-Dhigh",
+      "group": "W",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "折扣修正系数改为 0.75",
+      "override": {
+        "wD": 0.75
+      },
+      "comment": "仅改变一个系数",
+      "effect_left": "A111",
+      "effect_right": "W-Dhigh",
+      "family": "exploratory"
+    },
+    {
+      "id": "W-Tlow",
+      "group": "W",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "微调修正系数改为 0.1",
+      "override": {
+        "wT": 0.1
+      },
+      "comment": "仅改变一个系数",
+      "effect_left": "A111",
+      "effect_right": "W-Tlow",
+      "family": "exploratory"
+    },
+    {
+      "id": "W-Thigh",
+      "group": "W",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "微调修正系数改为 0.3",
+      "override": {
+        "wT": 0.3
+      },
+      "comment": "仅改变一个系数",
+      "effect_left": "A111",
+      "effect_right": "W-Thigh",
+      "family": "exploratory"
+    },
+    {
+      "id": "W-Elow",
+      "group": "W",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "四视角修正系数改为 0.075",
+      "override": {
+        "wE": 0.075
+      },
+      "comment": "仅改变一个系数",
+      "effect_left": "A111",
+      "effect_right": "W-Elow",
+      "family": "exploratory"
+    },
+    {
+      "id": "W-Ehigh",
+      "group": "W",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "四视角修正系数改为 0.225",
+      "override": {
+        "wE": 0.225
+      },
+      "comment": "仅改变一个系数",
+      "effect_left": "A111",
+      "effect_right": "W-Ehigh",
+      "family": "exploratory"
+    },
+    {
+      "id": "W-freeT",
+      "group": "W",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "T 取消截断",
+      "override": {
+        "clipT": null
+      },
+      "comment": "检查极端修正",
+      "effect_left": "A111",
+      "effect_right": "W-freeT",
+      "family": "exploratory"
+    },
+    {
+      "id": "W-absT",
+      "group": "W",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "T 不减冻结分数",
+      "override": {
+        "residualT": false
+      },
+      "comment": "改用截断的 Z100(t)",
+      "effect_left": "A111",
+      "effect_right": "W-absT",
+      "family": "exploratory"
+    },
+    {
+      "id": "W-freeE",
+      "group": "W",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "E 取消截断",
+      "override": {
+        "clipE": null
+      },
+      "comment": "逐视角取消，仍除以 4",
+      "effect_left": "A111",
+      "effect_right": "W-freeE",
+      "family": "exploratory"
+    },
+    {
+      "id": "W-absE",
+      "group": "W",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "E 不减冻结分数",
+      "override": {
+        "residualE": false
+      },
+      "comment": "平均各自截断的 Z30(v)",
+      "effect_left": "A111",
+      "effect_right": "W-absE",
+      "family": "exploratory"
+    },
+    {
+      "id": "G-set",
+      "group": "G",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "两支均仅用 SetRank",
+      "override": {
+        "setrank_weight": 1,
+        "lgbm_weight": 0
+      },
+      "comment": "固定候选下移除树模型",
+      "effect_left": "A111",
+      "effect_right": "G-set",
+      "family": "exploratory"
+    },
+    {
+      "id": "G-tree",
+      "group": "G",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "两支均仅用 LightGBM",
+      "override": {
+        "setrank_weight": 0,
+        "lgbm_weight": 1
+      },
+      "comment": "两支相同，折扣修正归零",
+      "effect_left": "A111",
+      "effect_right": "G-tree",
+      "family": "exploratory"
+    },
+    {
+      "id": "G-hit",
+      "group": "G",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "用 first_hit 替代 discount_pair",
+      "override": {
+        "auxiliary_loss": "first_hit"
+      },
+      "comment": "仍用 0.5 混合，T、E 不动",
+      "effect_left": "A111",
+      "effect_right": "G-hit",
+      "family": "exploratory"
+    },
+    {
+      "id": "G-seed42",
+      "group": "G",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "两组 SetRank 和树均只取 42",
+      "override": {
+        "ranker_seeds": [
+          42
+        ]
+      },
+      "comment": "LoRA 保留原种子 42",
+      "effect_left": "A111",
+      "effect_right": "G-seed42",
+      "family": "exploratory"
+    },
+    {
+      "id": "G-seed43",
+      "group": "G",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "两组 SetRank 和树均只取 43",
+      "override": {
+        "ranker_seeds": [
+          43
+        ]
+      },
+      "comment": "LoRA 保留原种子 42",
+      "effect_left": "A111",
+      "effect_right": "G-seed43",
+      "family": "exploratory"
+    },
+    {
+      "id": "G-seed44",
+      "group": "G",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "两组 SetRank 和树均只取 44",
+      "override": {
+        "ranker_seeds": [
+          44
+        ]
+      },
+      "comment": "LoRA 保留原种子 42",
+      "effect_left": "A111",
+      "effect_right": "G-seed44",
+      "family": "exploratory"
+    },
+    {
+      "id": "H-plain-full",
+      "group": "H",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "H-lora-full",
+      "change": "冻结 LightOn，完整历史",
+      "override": {
+        "rank_only": "plain",
+        "history": "full"
+      },
+      "comment": "按单模型原始分排序",
+      "effect_left": "H-lora-full",
+      "effect_right": "H-plain-full",
+      "family": "exploratory"
+    },
+    {
+      "id": "H-lora-full",
+      "group": "H",
+      "priority": "P0",
+      "compute": "cached",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "折外 LoRA，完整历史",
+      "override": {
+        "rank_only": "lora",
+        "history": "full"
+      },
+      "comment": "按单模型原始分排序",
+      "effect_left": "A111",
+      "effect_right": "H-lora-full",
+      "family": "exploratory"
+    },
+    {
+      "id": "H-plain-none",
+      "group": "H",
+      "priority": "P1",
+      "compute": "history_forward",
+      "pool": "fixed100",
+      "compare_to": "H-plain-full",
+      "change": "冻结 LightOn，仅当前问题",
+      "override": {
+        "rank_only": "plain",
+        "history": "none"
+      },
+      "comment": "按单模型原始分排序",
+      "effect_left": "H-plain-full",
+      "effect_right": "H-plain-none",
+      "family": "exploratory"
+    },
+    {
+      "id": "H-lora-none",
+      "group": "H",
+      "priority": "P1",
+      "compute": "history_forward",
+      "pool": "fixed100",
+      "compare_to": "H-lora-full",
+      "change": "折外 LoRA，仅当前问题",
+      "override": {
+        "rank_only": "lora",
+        "history": "none"
+      },
+      "comment": "按单模型原始分排序",
+      "effect_left": "H-lora-full",
+      "effect_right": "H-lora-none",
+      "family": "exploratory"
+    },
+    {
+      "id": "H-delta-none",
+      "group": "H",
+      "priority": "P1",
+      "compute": "history_forward",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "T 的两端都改为仅当前问题",
+      "override": {
+        "adapter_pair_history": "none"
+      },
+      "comment": "复用同条件的冻结和微调分数",
+      "needs": [
+        "H-plain-none",
+        "H-lora-none"
+      ],
+      "effect_left": "A111",
+      "effect_right": "H-delta-none",
+      "family": "planned_mechanisms"
+    },
+    {
+      "id": "H-plain-last",
+      "group": "H",
+      "priority": "P1",
+      "compute": "history_forward",
+      "pool": "fixed100",
+      "compare_to": "H-plain-full",
+      "change": "冻结 LightOn，当前问题与上一轮完整问答",
+      "override": {
+        "rank_only": "plain",
+        "history": "last"
+      },
+      "comment": "按单模型原始分排序",
+      "effect_left": "H-plain-full",
+      "effect_right": "H-plain-last",
+      "family": "exploratory"
+    },
+    {
+      "id": "H-lora-last",
+      "group": "H",
+      "priority": "P1",
+      "compute": "history_forward",
+      "pool": "fixed100",
+      "compare_to": "H-lora-full",
+      "change": "折外 LoRA，当前问题与上一轮完整问答",
+      "override": {
+        "rank_only": "lora",
+        "history": "last"
+      },
+      "comment": "按单模型原始分排序",
+      "effect_left": "H-lora-full",
+      "effect_right": "H-lora-last",
+      "family": "exploratory"
+    },
+    {
+      "id": "H-delta-last",
+      "group": "H",
+      "priority": "P1",
+      "compute": "history_forward",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "T 的两端都改为当前问题与上一轮完整问答",
+      "override": {
+        "adapter_pair_history": "last"
+      },
+      "comment": "复用同条件的冻结和微调分数",
+      "needs": [
+        "H-plain-last",
+        "H-lora-last"
+      ],
+      "effect_left": "A111",
+      "effect_right": "H-delta-last",
+      "family": "planned_mechanisms"
+    },
+    {
+      "id": "N-random",
+      "group": "N",
+      "priority": "P1",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "从合格候选均匀抽三篇",
+      "override": {
+        "negative_policy": "random",
+        "adapter_seed": 42
+      },
+      "comment": "首要对照，允许抽到原难例",
+      "effect_left": "A111",
+      "effect_right": "N-random",
+      "family": "planned_mechanisms"
+    },
+    {
+      "id": "N-band",
+      "group": "N",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "从 LightOn 第 1–30 名均匀抽三篇",
+      "override": {
+        "negative_policy": "band",
+        "adapter_seed": 42
+      },
+      "comment": "同一头部内随机",
+      "effect_left": "A111",
+      "effect_right": "N-band",
+      "family": "exploratory"
+    },
+    {
+      "id": "N-tail",
+      "group": "N",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "从 LightOn 第 31–150 名均匀抽三篇",
+      "override": {
+        "negative_policy": "tail",
+        "adapter_seed": 42
+      },
+      "comment": "比较较靠后的负例",
+      "effect_left": "A111",
+      "effect_right": "N-tail",
+      "family": "exploratory"
+    },
+    {
+      "id": "N-noL",
+      "group": "N",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "替换第 1 个负例",
+      "override": {
+        "negative_policy": "noL",
+        "adapter_seed": 42
+      },
+      "comment": "保留原 BGE 和 11–30 名负例",
+      "effect_left": "A111",
+      "effect_right": "N-noL",
+      "family": "exploratory"
+    },
+    {
+      "id": "N-noB",
+      "group": "N",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "替换第 2 个负例",
+      "override": {
+        "negative_policy": "noB",
+        "adapter_seed": 42
+      },
+      "comment": "保留原 LightOn 第 1、3 槽",
+      "effect_left": "A111",
+      "effect_right": "N-noB",
+      "family": "exploratory"
+    },
+    {
+      "id": "N-noM",
+      "group": "N",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "替换第 3 个负例",
+      "override": {
+        "negative_policy": "noM",
+        "adapter_seed": 42
+      },
+      "comment": "保留原第 1、2 槽",
+      "effect_left": "A111",
+      "effect_right": "N-noM",
+      "family": "exploratory"
+    },
+    {
+      "id": "N-light",
+      "group": "N",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "选择 LightOn 最高的三个合格负例",
+      "override": {
+        "negative_policy": "light",
+        "adapter_seed": 42
+      },
+      "comment": "单一打分器挖掘",
+      "effect_left": "A111",
+      "effect_right": "N-light",
+      "family": "exploratory"
+    },
+    {
+      "id": "N-bge",
+      "group": "N",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "选择 BGE 排名最前的三个合格负例",
+      "override": {
+        "negative_policy": "bge",
+        "adapter_seed": 42
+      },
+      "comment": "单一召回器挖掘",
+      "effect_left": "A111",
+      "effect_right": "N-bge",
+      "family": "exploratory"
+    },
+    {
+      "id": "S-hard43",
+      "group": "S",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "原三路难例，种子 43",
+      "override": {
+        "negative_policy": "hard",
+        "adapter_seed": 43
+      },
+      "comment": "配对复现，单独记每个种子",
+      "effect_left": "A111",
+      "effect_right": "S-hard43",
+      "family": "exploratory"
+    },
+    {
+      "id": "S-random43",
+      "group": "S",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "S-hard43",
+      "change": "全池均匀抽取，种子 43",
+      "override": {
+        "negative_policy": "random",
+        "adapter_seed": 43
+      },
+      "comment": "配对复现，单独记每个种子",
+      "effect_left": "S-hard43",
+      "effect_right": "S-random43",
+      "family": "exploratory"
+    },
+    {
+      "id": "S-hard44",
+      "group": "S",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "原三路难例，种子 44",
+      "override": {
+        "negative_policy": "hard",
+        "adapter_seed": 44
+      },
+      "comment": "配对复现，单独记每个种子",
+      "effect_left": "A111",
+      "effect_right": "S-hard44",
+      "family": "exploratory"
+    },
+    {
+      "id": "S-random44",
+      "group": "S",
+      "priority": "P2",
+      "compute": "adapter_refit",
+      "pool": "fixed100",
+      "compare_to": "S-hard44",
+      "change": "全池均匀抽取，种子 44",
+      "override": {
+        "negative_policy": "random",
+        "adapter_seed": 44
+      },
+      "comment": "配对复现，单独记每个种子",
+      "effect_left": "S-hard44",
+      "effect_right": "S-random44",
+      "family": "exploratory"
+    },
+    {
+      "id": "M-block",
+      "group": "M",
+      "priority": "P1",
+      "compute": "ranker_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去掉整个显式历史特征块",
+      "override": {
+        "ranker_ablation": "block"
+      },
+      "comment": "所有 18 列与历史门控",
+      "effect_left": "A111",
+      "effect_right": "M-block",
+      "family": "planned_mechanisms"
+    },
+    {
+      "id": "M-gate",
+      "group": "M",
+      "priority": "P1",
+      "compute": "ranker_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "历史门恒为 1",
+      "override": {
+        "ranker_ablation": "gate"
+      },
+      "comment": "保留记忆值与有效掩码",
+      "effect_left": "A111",
+      "effect_right": "M-gate",
+      "family": "exploratory"
+    },
+    {
+      "id": "M-memory",
+      "group": "M",
+      "priority": "P2",
+      "compute": "ranker_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去掉前轮文档记忆",
+      "override": {
+        "ranker_ablation": "memory"
+      },
+      "comment": "清除记忆及相关门控输入",
+      "effect_left": "A111",
+      "effect_right": "M-memory",
+      "family": "exploratory"
+    },
+    {
+      "id": "M-answer",
+      "group": "M",
+      "priority": "P2",
+      "compute": "ranker_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去掉显式回答证据",
+      "override": {
+        "ranker_ablation": "answer"
+      },
+      "comment": "清除回答分数及对应门控输入",
+      "effect_left": "A111",
+      "effect_right": "M-answer",
+      "family": "exploratory"
+    },
+    {
+      "id": "M-prior",
+      "group": "M",
+      "priority": "P2",
+      "compute": "ranker_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "去掉条件长度先验",
+      "override": {
+        "ranker_ablation": "prior"
+      },
+      "comment": "保留原始长度等基础特征",
+      "effect_left": "A111",
+      "effect_right": "M-prior",
+      "family": "exploratory"
+    },
+    {
+      "id": "M-anchor",
+      "group": "M",
+      "priority": "P2",
+      "compute": "ranker_refit",
+      "pool": "fixed100",
+      "compare_to": "A111",
+      "change": "动态锚点换成可用来源等权",
+      "override": {
+        "ranker_ablation": "anchor"
+      },
+      "comment": "保留四种来源与缺失掩码",
+      "effect_left": "A111",
+      "effect_right": "M-anchor",
+      "family": "exploratory"
+    },
+    {
+      "id": "P-dense",
+      "group": "P",
+      "priority": "P3",
+      "compute": "full_pipeline",
+      "pool": "rebuild150to100",
+      "compare_to": "A111",
+      "change": "完整历史 BGE 前 150，去掉混合补位",
+      "override": {
+        "pool_source": "dense_full_150",
+        "retrain_all_downstream": true
+      },
+      "comment": "同预算换池，完整重训重排链",
+      "needs": [
+        "R-dense"
+      ],
+      "effect_left": "A111",
+      "effect_right": "P-dense",
+      "family": "exploratory"
+    },
+    {
+      "id": "P-rrf",
+      "group": "P",
+      "priority": "P3",
+      "compute": "full_pipeline",
+      "pool": "rebuild150to100",
+      "compare_to": "A111",
+      "change": "加权 RRF 前 150，去掉 BGE 锁定",
+      "override": {
+        "pool_source": "rrf_150",
+        "retrain_all_downstream": true
+      },
+      "comment": "同预算换池，完整重训重排链",
+      "needs": [
+        "R-rrf"
+      ],
+      "effect_left": "A111",
+      "effect_right": "P-rrf",
+      "family": "exploratory"
+    }
+  ],
+  "coverage_only": [
+    {
+      "id": "R-base",
+      "group": "R",
+      "priority": "P1",
+      "compute": "coverage_only",
+      "pool_source": "locked100_plus50",
+      "change": "现有 BGE 锁定 100 加混合补位 50",
+      "compare_to": null
+    },
+    {
+      "id": "R-dense",
+      "group": "R",
+      "priority": "P1",
+      "compute": "coverage_only",
+      "pool_source": "dense_full_150",
+      "change": "完整历史 BGE 前 150",
+      "compare_to": "R-base"
+    },
+    {
+      "id": "R-current",
+      "group": "R",
+      "priority": "P1",
+      "compute": "coverage_only",
+      "pool_source": "dense_current_150",
+      "change": "仅当前问题 BGE 前 150",
+      "compare_to": "R-dense"
+    },
+    {
+      "id": "R-lex",
+      "group": "R",
+      "priority": "P1",
+      "compute": "coverage_only",
+      "pool_source": "bm25_full_150",
+      "change": "完整历史 BM25 前 150",
+      "compare_to": "R-base"
+    },
+    {
+      "id": "R-rrf",
+      "group": "R",
+      "priority": "P1",
+      "compute": "coverage_only",
+      "pool_source": "rrf_150",
+      "change": "原权重 RRF 前 150，不锁定",
+      "compare_to": "R-base"
+    }
+  ],
+  "python_env": ".venv-round3/bin/python",
+  "domains": [
+    "biology",
+    "drones",
+    "earth_science",
+    "economics",
+    "hardware",
+    "law",
+    "medicalsciences",
+    "politics",
+    "psychology",
+    "robotics",
+    "sustainable_living"
+  ],
+  "bright_domains": [
+    "biology",
+    "earth_science",
+    "economics",
+    "psychology",
+    "robotics",
+    "sustainable_living"
+  ],
+  "other_domains": [
+    "drones",
+    "hardware",
+    "law",
+    "medicalsciences",
+    "politics"
+  ],
+  "data_root": "~/datasets/reteco/track2_recor",
+  "data_revision": "c21e10ba8aa60eaa201f60fc4604364469c5ec17",
+  "candidate": {
+    "pool_size": 150,
+    "locked_bge": 100,
+    "hybrid_supplement": 50,
+    "depth": 300
+  },
+  "bge": {
+    "key": "bge_0928",
+    "repo": "hanhainebula/reason-embed-qwen3-8b-0928",
+    "revision": "07a33998dc3439b7f12eb24ca465fc59c7a2d7d9",
+    "dir": "~/models/reteco-joint/bge_0928",
+    "license": "apache-2.0",
+    "precision": "bfloat16",
+    "stored_vector_dtype": "float16",
+    "score_dtype": "float32",
+    "query_prefix": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: ",
+    "history_separator": "\n\nConversation History:\n",
+    "padding": "left",
+    "pooling": "last-valid-token",
+    "normalization": "float32-L2",
+    "document_instruction": null,
+    "special_tokens_in_budget": true,
+    "query_tokens": 2048,
+    "chunk_tokens": 512,
+    "chunk_overlap": 128,
+    "tf32": false,
+    "padding_side_encode": "left",
+    "trust_remote_code": false,
+    "local_files_only": true
+  },
+  "hybrid": {
+    "rrf_k": 60,
+    "depth": 300,
+    "weights_first_turn": {
+      "b1": 1.0,
+      "df": 1.5
+    },
+    "weights_follow_up": {
+      "b1": 0.8,
+      "b0": 0.4,
+      "bl": 0.4,
+      "df": 1.5,
+      "dc": 0.7
+    },
+    "views": [
+      "b1",
+      "b0",
+      "bl",
+      "df",
+      "dc"
+    ],
+    "lexical_index_root": "runs/method-sweep-20261202",
+    "supplement_order": [
+      "hunter_rrf",
+      "hunter_extended_views",
+      "bge_101_plus"
+    ],
+    "loo_center_top_k": 5
+  },
+  "lighton": {
+    "key": "lighton-pw-4b",
+    "repo": "lightonai/LightOn-rerank-PW-4B",
+    "revision": "8f0e0c2d506734bf61ff67ab3c4553efebddba39",
+    "dir": "~/models/reteco-round3/lighton-pw-4b",
+    "license": "apache-2.0",
+    "precision": "bfloat16",
+    "template": "native",
+    "thinking": false,
+    "max_input_tokens": 4096,
+    "batch_size": 8,
+    "scoring": "fp32 logprob(Yes)-logprob(No) at answer boundary",
+    "native_prompt_version": "round3-pairwise-v1",
+    "allowed_reuse": "exact model+template+query/history+input text+protocol match only"
+  },
+  "qwen": {
+    "key": "qwen3.5-4b",
+    "repo": "Qwen/Qwen3.5-4B",
+    "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    "dir": "~/models/reteco-round3/qwen3.5-4b",
+    "license": "apache-2.0",
+    "precision": "bfloat16",
+    "template": "native",
+    "thinking": false,
+    "max_input_tokens": 4096,
+    "batch_size": 8,
+    "native_prompt_version": "round3-pairwise-v1"
+  },
+  "prior": {
+    "length_bins": [
+      128,
+      256,
+      512
+    ],
+    "rank_bands": [
+      3,
+      10,
+      30,
+      100
+    ],
+    "parent_smoothing": 1.0,
+    "child_smoothing": 50.0,
+    "empty_bucket_value": 0.0,
+    "fit_scope": "fold-A labels only; leave-one-conversation-out for fold-A rows; full Train for Dev"
+  },
+  "dynamic_anchor": {
+    "sources": [
+      "bm25_full",
+      "bge_full",
+      "hybrid_rrf",
+      "lighton"
+    ],
+    "gate_hidden": 16,
+    "gate_activation": "softmax_masked_normalize",
+    "missing_source_policy": "mask then renormalize"
+  },
+  "history": {
+    "memory_top_k": 5,
+    "memory_turn_decay": 0.7,
+    "memory_rank_weight": "inverse_rank_normalized",
+    "memory_source": "previous turns unsupervised LightOn top5",
+    "answer_evidence": "parse prior answers from given history only",
+    "gate": "small sigmoid gate scales memory features only; current-question channel preserved",
+    "min_rare_idf_quantile": 0.5
+  },
+  "train": {
+    "hidden_dim": 128,
+    "heads": 4,
+    "layers": 2,
+    "dropout": 0.15,
+    "optimizer": "AdamW",
+    "learning_rate": 0.0005,
+    "weight_decay": 0.01,
+    "batch_queries": 16,
+    "epochs": 20,
+    "eval_last_epoch": true,
+    "seed": 42,
+    "joint_seeds": [
+      42,
+      43,
+      44
+    ],
+    "query_weighting": "ordinary sampling + inverse domain-turn-count weights",
+    "list_loss": "listwise_softmax_ce",
+    "ndcg_loss": "full_idcg_weighted_listwise_ce",
+    "pool_grad_policy": "H=0 rows have zero list loss and stay in evaluation denominator",
+    "feature_source_method": "ndcg_gain"
+  },
+  "lgbm": {
+    "objective": "lambdarank",
+    "num_leaves": 31,
+    "learning_rate": 0.05,
+    "n_estimators": 200,
+    "truncation_level": 15,
+    "feature_fraction": 0.9,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "early_stopping": false,
+    "group_size": 150
+  },
+  "gain_regressor": {
+    "hidden": [
+      64,
+      32
+    ],
+    "output": "sigmoid",
+    "target": "y_i / D(R)",
+    "loss": "query_mean_squared_error",
+    "keep_zero_queries": true,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "optimizer": "AdamW",
+    "learning_rate": 0.0005,
+    "weight_decay": 0.01,
+    "batch_queries": 16,
+    "epochs": 20
+  },
+  "fusion": {
+    "setrank_weight": 0.6,
+    "lgbm_weight": 0.4,
+    "max_swaps": 0,
+    "swap_discount_top_k": 10,
+    "swap_required_seed_agreement": 3,
+    "swap_require_positive_mean_gain": true,
+    "tie_break": [
+      "fewer_swaps",
+      "original_rank_order"
+    ],
+    "note": "所有新方法禁用旧交换；仅复用 fuse_components 的 0.6/0.4 融合定义"
+  },
+  "folds": {
+    "n": 5,
+    "seed": 42,
+    "group_key": [
+      "domain",
+      "conversation"
+    ]
+  },
+  "baseline_depth": 100,
+  "movable_depths": {
+    "direct_fusion": 100,
+    "discount_pair": 100,
+    "first_hit": 100,
+    "query_only": 30,
+    "current_chunk": 30,
+    "author_prompt": 30,
+    "qwen_check": 30,
+    "evidence_mean": 30,
+    "hard_negative": 100,
+    "hard_negative_head": 30,
+    "joint_evidence": 100
+  },
+  "scores": {
+    "z_eps": 1e-06,
+    "clip": [
+      -2.0,
+      2.0
+    ],
+    "text_top30_weight": 0.25,
+    "adapter_full_weight": 0.25,
+    "adapter_head_weight": 0.25,
+    "joint": {
+      "discount_correction_weight": 0.5,
+      "adapter_weight": 0.2,
+      "evidence_weight": 0.15
+    },
+    "tie_break": "基线原次序打破同分",
+    "degenerate_policy": "任一新分数标准差低于 1e-6 时对应修正为零并计数；基线退化则该轮沿用原序"
+  },
+  "loss": {
+    "base_weight": 0.7,
+    "aux_weight": 0.3,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "discount_top_k": 10,
+    "modes": {
+      "discount_pair": "0.7*L0 + 0.3*pairwise_discount",
+      "first_hit": "0.7*L0 + 0.3*(logsumexp_all - logsumexp_pos)"
+    },
+    "note": "L0 为原 IDCG 加权列表损失；域权重在两项合并后只应用一次"
+  },
+  "views": {
+    "ids": [
+      "query_only",
+      "current_chunk",
+      "author_prompt",
+      "qwen_check"
+    ],
+    "definitions": {
+      "query_only": {
+        "model": "lighton",
+        "history": "empty",
+        "chunk": "full_best_chunk",
+        "template": "native"
+      },
+      "current_chunk": {
+        "model": "lighton",
+        "history": "given",
+        "chunk": "current_best_chunk",
+        "template": "native"
+      },
+      "author_prompt": {
+        "model": "lighton",
+        "history": "given",
+        "chunk": "full_best_chunk",
+        "template": "author"
+      },
+      "qwen_check": {
+        "model": "qwen",
+        "history": "given",
+        "chunk": "full_best_chunk",
+        "template": "native"
+      }
+    },
+    "depth": 30,
+    "thinking": false,
+    "max_input_tokens": 4096,
+    "batch_size": 8,
+    "allow_truncation": false
+  },
+  "adapter": {
+    "base_model": "lighton-pw-4b",
+    "precision": "bfloat16",
+    "max_input_tokens": 4096,
+    "thinking": false,
+    "template": "native",
+    "deps_dir": ".deps-top100",
+    "peft_version": "0.21.3",
+    "lora": {
+      "r": 8,
+      "alpha": 16,
+      "dropout": 0.05,
+      "target_modules": [
+        "up_proj",
+        "down_proj"
+      ],
+      "exclude_visual": true
+    },
+    "optimizer": {
+      "name": "AdamW",
+      "learning_rate": 5e-05,
+      "warmup_fraction": 0.05,
+      "weight_decay": 0.01,
+      "grad_clip_norm": 1.0
+    },
+    "seed": 42,
+    "epochs": 1,
+    "queries_per_update": 16,
+    "group_size": 4,
+    "negatives_per_group": 3,
+    "max_groups_per_turn": 2,
+    "explicit_negative_weight": 1.0,
+    "weak_negative_weight": 0.5,
+    "gradient_checkpointing": true,
+    "use_cache": false,
+    "inference_depth": 100,
+    "expected_inputs": {
+      "oof_train_groups_max": 67616,
+      "oof_train_inference_pairs": 211300,
+      "full_train_groups_max": 16904,
+      "dev_inference_pairs": 85800
+    },
+    "require_frozen_for_dev": true
+  },
+  "isolation": {
+    "folds_group_key": [
+      "domain",
+      "conversation"
+    ],
+    "forbid_global_oof_mining": true,
+    "negatives_source": "A 内标注 + 冻结无监督 LightOn/BGE 分数与排名",
+    "train_label_paths": [
+      "labels/train"
+    ],
+    "forbidden_paths_for_train_predict": [
+      "labels/dev",
+      "audit",
+      "reports",
+      "predictions/sealed.json",
+      "commercial_cache",
+      "predictions"
+    ],
+    "dev_labels_open_when": "仅 predictions/sealed.json 封存校验通过后，独立评测进程才允许读取",
+    "input_whitelist": [
+      "shared/train",
+      "shared/dev",
+      "folds/folds.json",
+      "labels/train",
+      "models/oof",
+      "models/freeze",
+      "indexes/bge",
+      "docs:documents.jsonl",
+      "queries:benchmark_*.json (current query and official given history only)"
+    ]
+  },
+  "forbidden": [
+    "dashscope",
+    "bailian",
+    "aliyun",
+    "commercial_api",
+    "online_embedding",
+    "online_rerank",
+    "remote_inference",
+    "cloud_cache"
+  ],
+  "networks": {
+    "pip_mirror": "https://pypi.tuna.tsinghua.edu.cn/simple",
+    "hf_mirror": "https://hf-mirror.com",
+    "note": "服务器下载依赖或模型只允许镜像；本次依赖已预置且并行执行，不修改旧实验环境"
+  },
+  "ablation": {
+    "metric": "domain_macro_ndcg10",
+    "splits": [
+      "train_oof"
+    ],
+    "folds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "key": [
+      "split",
+      "domain",
+      "conversation",
+      "turn"
+    ],
+    "group_key": [
+      "domain",
+      "conversation"
+    ],
+    "pool_size": 150,
+    "depth": 100,
+    "domains_count": 11,
+    "conversations": 496,
+    "turns": 2113,
+    "fixed_pool_rows": 80,
+    "expected_ranking_rows": 82,
+    "expected_coverage_rows": 5,
+    "expected_total_trec_records_all_82": 17326600,
+    "expected_fixed100_recall": 0.9796266566037299,
+    "reference_anchors": {
+      "A111": {
+        "ndcg10": 0.7405351590179499,
+        "mrr100": 0.744801,
+        "hit1": 0.627084,
+        "recall100": 0.979627,
+        "reference_type": "sealed"
+      },
+      "A000": {
+        "ndcg10": 0.7143672411421328,
+        "mrr100": 0.714581,
+        "hit1": 0.589698,
+        "recall100": 0.979627,
+        "reference_type": "sealed"
+      },
+      "A101": {
+        "ndcg10": 0.7169563439046706,
+        "mrr100": 0.718718,
+        "hit1": 0.595938,
+        "recall100": 0.979627,
+        "reference_type": "read_only_recalculation"
+      },
+      "A110": {
+        "ndcg10": 0.7387689528301532,
+        "mrr100": 0.741985,
+        "hit1": 0.623423,
+        "recall100": 0.979627,
+        "reference_type": "read_only_recalculation"
+      },
+      "A011": {
+        "ndcg10": 0.7382829725313443,
+        "mrr100": 0.741479,
+        "hit1": 0.621703,
+        "recall100": 0.979627,
+        "reference_type": "read_only_recalculation"
+      }
+    },
+    "anchor_tolerance": 1e-06,
+    "unified_formula": {
+      "z_ddof": 0,
+      "clip": [
+        -2.0,
+        2.0
+      ],
+      "std_eps": 1e-06,
+      "terms": {
+        "B": "Z100(x)",
+        "D": "Z100(g)",
+        "T": "clip(Z_k(t)-Z_k(p))",
+        "Ev": "clip(Z_k(v)-Z_k(p[:k]))",
+        "E": "pad_to_100(mean_selected_Ev, denominator=view_denominator, fill=0)"
+      },
+      "J": "B + wD*(D-B) + wT*T + wE*E",
+      "tie_break": "original baseline order (stable descending)",
+      "degenerate": {
+        "base": "keep baseline order",
+        "D": "zero correction",
+        "T": "zero correction",
+        "Ev": "zero correction"
+      },
+      "dtype": "float64 compute, float32 saved score"
+    },
+    "history_protocol": {
+      "variants": [
+        "full",
+        "none",
+        "last"
+      ],
+      "none": "empty history string",
+      "last": "current question + most recent complete prior QA turn from given history only",
+      "forbid": "future turns, reference answer, dev labels, extract_last_turn direct fallback",
+      "parser_reference": "src/policy/joint_history.py::parse_history_answers",
+      "first_turn_invariance": true,
+      "single_prior_turn_last_equals_full": true
+    },
+    "negative_sampling": {
+      "policies": [
+        "hard",
+        "random",
+        "band",
+        "tail",
+        "noL",
+        "noB",
+        "noM",
+        "light",
+        "bge"
+      ],
+      "group_size": 4,
+      "negatives_per_group": 3,
+      "max_groups_per_turn": 2,
+      "explicit_negative_weight": 1.0,
+      "weak_negative_weight": 0.5,
+      "rng_components": [
+        "policy",
+        "sample_seed",
+        "fold",
+        "domain",
+        "conversation",
+        "turn",
+        "topic",
+        "block"
+      ],
+      "rng_encoding": "compact JSON UTF-8, SHA-256 first 8 bytes big-endian uint64, np.random.default_rng seed",
+      "shared_block": 0,
+      "sampling_seed": 42,
+      "group_reuse": "verify original two groups identical triples; if same sample once and reuse; otherwise per-turn mapping audit",
+      "forbid_python_hash": true,
+      "pool_size": 150,
+      "training_protocol": "LoRA language up_proj/down_proj r=8 alpha=16 dropout=0.05, bf16 native no-thinking 4096 tokens, AdamW lr5e-5 wd0.01 warmup5% clip1.0 effective 16 turns per step, 1 epoch, no early stopping, grad checkpointing, no KV cache"
+    },
+    "ranker_ablation": {
+      "conditions": {
+        "block": "drop 18 HISTORY_COLUMNS + masks + history gate",
+        "gate": "history gate identically 1",
+        "memory": "drop 7 hist_mem_* + hist_prev_top5_overlap_bge_lighton + masks + memory gate",
+        "answer": "drop 7 hist_ans_* + masks + hist_ans_present from gate context",
+        "prior": "drop prior_cond_logit_delta + mask",
+        "anchor": "dynamic anchor source weights equal among available masked sources"
+      },
+      "retrain": "B SetRank (ndcg_gain) + D SetRank(discount_pair) per 5 folds x seeds 42,43,44; LightGBM retrain only when tree feature columns/masks change",
+      "fixed": "original 150 pool, original I, p, t, E, fusion 0.6/0.4 on 150"
+    },
+    "coverage": {
+      "conditions": [
+        "R-base",
+        "R-dense",
+        "R-current",
+        "R-lex",
+        "R-rrf"
+      ],
+      "pool_size": 150,
+      "base_pool": "locked BGE top100 + hybrid supplement 50",
+      "rrf_weights": {
+        "first_turn": {
+          "b1": 1.0,
+          "df": 1.5
+        },
+        "follow_up": {
+          "b1": 0.8,
+          "b0": 0.4,
+          "bl": 0.4,
+          "df": 1.5,
+          "dc": 0.7
+        }
+      },
+      "rrf_k": 60,
+      "lex_zero_padding": "pad with full-corpus unselected zero-score docs in original corpus order; disclose; also report unpadded"
+    }
+  },
+  "benchmark": {
+    "conversation_per_domain_max": 10,
+    "sample_seed": 42,
+    "warmup_rounds": 10,
+    "repeats": 3,
+    "conditions": [
+      "A111",
+      "A101",
+      "A110",
+      "K-local10",
+      "K-local20",
+      "K-local30",
+      "K-local50",
+      "K-view10",
+      "K-view20"
+    ]
+  },
+  "gpu_allocation": {
+    "indices": [
+      2,
+      3
+    ],
+    "uuids": [
+      "SET_LOCAL_GPU_UUID_0",
+      "SET_LOCAL_GPU_UUID_1"
+    ],
+    "card_name": "NVIDIA GeForce RTX 4090",
+    "max_other_memory_mib": 2000
+  },
+  "run_paths": {
+    "root_prefix": "runs/local-only-top100-ablation",
+    "seals": "seals",
+    "checks": "checks",
+    "audit": "audit",
+    "reports": "reports",
+    "jobs": "jobs",
+    "models": "models",
+    "scores": "scores",
+    "oof": "oof"
+  },
+  "legacy_methods": [
+    "joint_evidence",
+    "direct_fusion",
+    "hard_negative",
+    "discount_pair",
+    "evidence_mean",
+    "first_hit",
+    "query_only",
+    "current_chunk",
+    "author_prompt",
+    "qwen_check",
+    "hard_negative_head"
+  ]
+}
