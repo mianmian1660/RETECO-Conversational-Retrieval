@@ -1,0 +1,47 @@
+{
+  "expected": {
+    "dev_turns": 858,
+    "dev_conversations": 211,
+    "domains": 11
+  },
+  "selected": "joint_evidence",
+  "delta": {
+    "ndcg10": 0.022523418837519626,
+    "mrr100": 0.024174480414852484,
+    "recip_rank": 0.024174480414852484,
+    "top1_hit": 0.0334570054533756,
+    "recall100": 0.0,
+    "u10": 0.012918137015956233,
+    "u100": 0.0,
+    "u150": 0.0,
+    "within10_gap": -0.009605281821563394,
+    "deep100_gap": -0.012918137015956274,
+    "cutoff_gap": 0.0,
+    "candidate_missing": 0.0
+  },
+  "bootstrap_ci95": [
+    0.013769468963578635,
+    0.03174848411056455
+  ],
+  "permutation_p": 9.999000099990002e-05,
+  "top1": {
+    "corrected": 53,
+    "misranked": 30,
+    "corrected_first_turn": 14,
+    "misranked_first_turn": 6
+  },
+  "recall100_consistency": {
+    "tolerance": 1e-09,
+    "passed": true,
+    "checked_turns": 858,
+    "control_id": "direct_fusion"
+  },
+  "independent_check": {
+    "tolerance": 1e-06,
+    "passed": true,
+    "pytrec_eval_available": true,
+    "pytrec_checked_metric_values": 5148,
+    "metric_source": "pure-python+pytrec_eval"
+  },
+  "note": "Dev 仅对预选方法与对照做一次主比较；公开 Dev 已探索，不能宣称盲测。"
+}
